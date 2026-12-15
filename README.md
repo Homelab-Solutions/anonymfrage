@@ -9,7 +9,9 @@ Ein lokales, datenschutzorientiertes Umfragetool (Node.js, Express). Antworten w
 - Umfragen erstellen und verwalten. Ergebnisse und Verwaltung sieht nur der Ersteller einer Umfrage.
 - Teilnahme per schwer erratbarem Link und Umfrage-Passwort. Jede Umfrage bekommt ein Passwort (zufällig erzeugt oder selbst gewählt); es wird nur als Hash gespeichert.
 - Zeitfenster mit Status (noch nicht gestartet, aktiv, abgelaufen) und Pflichtfeld-Prüfung.
-- Anonymität: Antworten werden nur mit der Umfrage-ID und den Antworten gespeichert. IP-Adressen, User-Agents, Cookies oder Sitzungs-IDs von Teilnehmenden werden nicht erfasst; das Zugriffslog enthält nur Methode, Route und Status.
+- Anonymität: Antworten werden nur mit der Umfrage-ID, den Antworten und dem Tagesdatum gespeichert (keine Uhrzeit). IP-Adressen, User-Agents oder Sitzungs-IDs von Teilnehmenden werden nicht gespeichert; das Zugriffslog enthält nur Methode, Route (ohne Umfrage-Link) und Status. Nach der Passworteingabe setzt der Server ein technisch notwendiges Sitzungs-Cookie, das nicht mit der Antwort verknüpft ist.
+- Ergebnisse als Balkendiagramm mit Prozentwerten, CSV-Export, Umfrage vorzeitig beenden, Link per Klick kopieren, Dunkelmodus, Handy-Ansicht und Druckansicht.
+- Sicherheit: Anmelde- und Passwort-Fehlversuche werden begrenzt, Schutz vor fremden Formularen (CSRF), Content-Security-Policy ohne Inline-Skripte, neue Sitzungs-ID nach der Anmeldung.
 
 ## Screenshots
 
@@ -55,6 +57,8 @@ Das Tool lauscht standardmäßig auf Port 3009 (`PORT` ändert das). Die Daten l
 | Variable | Bedeutung |
 |---|---|
 | `PORT` | Port des Servers (Standard 3009) |
+| `ALLOW_REGISTRATION` | `false` schaltet die Selbstregistrierung ab (Standard `true`) |
+| `DATA_DIR` | Ordner der Datendatei (Standard `./data`) |
 | `SESSION_SECRET` | Geheimnis für Sitzungen. Ohne Wert wird bei jedem Start ein zufälliges verwendet, dann sind Anmeldungen nach einem Neustart ungültig. Nie ins Repository schreiben. |
 
 ## Tests
@@ -63,7 +67,7 @@ npm test
 ```
 
 ## Container
-Ein `Dockerfile` liegt bei (Port 3009). Die Daten liegen im Container unter `/app/data`; für Persistenz muss dieser Pfad als Volume eingebunden werden.
+Ein `Dockerfile` liegt bei (Port 3009, mit Healthcheck auf `/healthz`). Die Daten liegen im Container unter `/app/data`; für Persistenz muss dieser Pfad als Volume eingebunden werden.
 
 ## Download
 
@@ -71,7 +75,7 @@ Ein `Dockerfile` liegt bei (Port 3009). Die Daten liegen im Container unter `/ap
 
 ## Lizenz
 
-Noch nicht festgelegt.
+MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
 
 ---
 

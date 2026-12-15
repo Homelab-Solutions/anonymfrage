@@ -1,6 +1,7 @@
 {
   "name": "umfragetool-2",
   "version": "1.0.0",
+  "license": "MIT",
   "private": true,
   "description": "Lokales, datenschutzorientiertes Umfragetool (anonyme Antworten, kein Tracking)",
   "type": "commonjs",
@@ -8,7 +9,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
