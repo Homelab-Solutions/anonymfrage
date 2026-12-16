@@ -17,12 +17,14 @@ Ein lokales, datenschutzorientiertes Umfragetool (Node.js, Express). Antworten w
 
 | Ansicht | Beschreibung |
 |---|---|
-| ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png) | Übersicht eigener Umfragen mit Status, Laufzeit und Anzahl Antworten. |
-| ![Umfrage erstellen](docs/screenshots/02-umfrage-erstellen.png) | Umfrage anlegen: Zeitfenster, Passwort und Fragen (Einfachauswahl, Mehrfachauswahl, Dropdown, Bewertung 1–10, Freitext). |
-| ![Teilnahme](docs/screenshots/03-teilnahme.png) | Teilnahme nach Eingabe des Umfrage-Passworts. |
-| ![Ergebnisse](docs/screenshots/04-ergebnisse.png) | Ergebnisse als Balkendiagramme, nur für den Ersteller sichtbar. |
+| ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png) | Übersicht eigener Umfragen mit Status (aktiv, noch nicht gestartet, abgelaufen), Laufzeit und Anzahl Antworten. |
+| ![Umfrage erstellen](docs/screenshots/02-umfrage-erstellen.png) | Umfrage anlegen: Fragen hinzufügen, verschieben und als Pflichtfeld markieren (Einfachauswahl, Mehrfachauswahl, Dropdown, Bewertung 1–10, Freitext). |
+| ![Teilnahme](docs/screenshots/03-teilnahme.png) | Teilnahme nach Eingabe des Umfrage-Passworts, mit Mehrfachauswahl, Dropdown und Bewertungsskala. |
+| ![Ergebnisse](docs/screenshots/04-ergebnisse.png) | Ergebnisse als Balkendiagramme mit Anzahl und Prozent, CSV-Export und Druckansicht; nur für den Ersteller sichtbar. |
+| ![Verwalten](docs/screenshots/05-verwalten.png) | Verwaltung einer Umfrage: Teilnahme-Link kopieren, Umfrage vorzeitig beenden oder löschen, Fragen im Überblick. |
+| ![Dunkelmodus](docs/screenshots/06-dunkelmodus.png) | Ergebnisse einer abgelaufenen Umfrage im Dunkelmodus (folgt der Systemeinstellung). |
 
-Die Screenshots zeigen eine eigens angelegte Demo-Instanz mit Beispieldaten.
+Die Screenshots zeigen eine eigens angelegte Demo-Instanz mit erfundenen Beispieldaten (Konto, Umfragen und Antworten); die Adresse `umfrage.example` ist ein Platzhalter.
 
 ## Bedienung
 
@@ -82,3 +84,8 @@ MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
 ## English summary
 
 A local, privacy-focused survey tool (Node.js/Express): create surveys with several question types, share them via a password-protected link and see live bar-chart results. Answers are stored anonymously. Start with `docker compose up -d` (port 3009).
+
+## Container-Image und Unraid
+
+Image: `ghcr.io/homelab-solutions/umfragetool-2`, Daten unter `/app/data`, Unraid-Vorlage: `templates/umfragetool-2.xml`.
+Das einmalige Passwort für `admin` steht beim ersten Start im Container-Log.

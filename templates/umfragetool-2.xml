@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Container version="2">
+  <Name>Umfragetool</Name>
+  <Repository>ghcr.io/homelab-solutions/umfragetool-2:latest</Repository>
+  <Registry>https://github.com/Homelab-Solutions/umfragetool-2/pkgs/container/umfragetool-2</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Homelab-Solutions/umfragetool-2/issues</Support>
+  <Project>https://github.com/Homelab-Solutions/umfragetool-2</Project>
+  <Overview>Lokales, datenschutzorientiertes Umfragetool: Umfragen erstellen und auswerten, Antworten bleiben anonym, kein Tracking, alle Daten auf dem eigenen Server.</Overview>
+  <Category>Productivity: Tools:Utilities</Category>
+  <Icon>https://raw.githubusercontent.com/homelab-solutions/umfragetool-2/main/umfragetool-2-icon.png</Icon>
+  <WebUI>http://[IP]:[PORT:3009]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/homelab-solutions/umfragetool-2/main/templates/umfragetool-2.xml</TemplateURL>
+  <Config Name="WebUI-Port" Target="3009" Default="3009" Mode="tcp" Description="Port der Weboberfläche" Type="Port" Display="always" Required="true" Mask="false">3009</Config>
+  <Config Name="Daten" Target="/app/data" Default="/mnt/user/appdata/umfragetool-2" Mode="rw" Description="Persistente Daten" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/umfragetool-2</Config>
+  <Config Name="SESSION_SECRET" Target="SESSION_SECRET" Default="" Mode="" Description="langer Zufallswert; leer = Anmeldungen enden bei jedem Neustart" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="ALLOW_REGISTRATION" Target="ALLOW_REGISTRATION" Default="true" Mode="" Description="Selbstregistrierung erlauben (false schaltet sie ab)" Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID der App und der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
+  <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
+</Container>
