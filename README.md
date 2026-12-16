@@ -89,3 +89,7 @@ A local, privacy-focused survey tool (Node.js/Express): create surveys with seve
 
 Image: `ghcr.io/homelab-solutions/umfragetool-2`, Daten unter `/app/data`, Unraid-Vorlage: `templates/umfragetool-2.xml`.
 Das einmalige Passwort für `admin` steht beim ersten Start im Container-Log.
+
+## Support
+
+E-Mail: info@mildenberger.ms
