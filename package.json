@@ -1,6 +1,6 @@
 {
   "name": "umfragetool-2",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "license": "MIT",
   "private": true,
   "description": "Lokales, datenschutzorientiertes Umfragetool (anonyme Antworten, kein Tracking)",
@@ -14,6 +14,7 @@
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "express": "^4.19.2",
-    "express-session": "^1.18.0"
+    "express-session": "^1.18.0",
+    "qrcode": "^1.5.4"
   }
 }

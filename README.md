@@ -93,3 +93,7 @@ Das einmalige Passwort für `admin` steht beim ersten Start im Container-Log.
 ## Support
 
 E-Mail: info@mildenberger.ms
+
+## Zwei-Faktor-Anmeldung (2FA)
+
+Jedes Konto kann 2FA mit einer Authenticator-App (TOTP, z. B. Aegis, Google oder Microsoft Authenticator) einschalten: in den Einstellungen bzw. im Konto „2FA einrichten“, QR-Code scannen, Code bestätigen. Dabei werden einmalig acht Wiederherstellungscodes angezeigt (jeder gilt einmal, bitte notieren). Verliert jemand Telefon und Wiederherstellungscodes, setzt der Administrator 2FA unter „Verwaltung“ zurück. Dort lassen sich auch die Registrierung ein- und ausschalten und Benutzer von Hand anlegen.

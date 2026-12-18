@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 - 2026-12-18
+
+- Neu: Zwei-Faktor-Anmeldung (2FA) mit Authenticator-App (TOTP), QR-Code, einmaligen Wiederherstellungscodes und Notfall-Zurücksetzen durch den Administrator.
+- Neue Verwaltungsseite für Administratoren: Registrierung ein- und ausschalten, Benutzer von Hand anlegen, 2FA für alle verlangen oder einzeln zurücksetzen.
+
 ## 1.0.3 - 2026-12-16
 
 - Support-Adresse info@mildenberger.ms in der README ergänzt.

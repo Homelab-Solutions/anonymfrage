@@ -13,12 +13,16 @@ const U = require('./lib/util');
 
 const PORT = Number(process.env.PORT) || 3009;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const ALLOW_REGISTRATION = !/^(0|false|no|off)$/i.test(process.env.ALLOW_REGISTRATION || 'true');
+const REG_ENV = !/^(0|false|no|off)$/i.test(process.env.ALLOW_REGISTRATION || 'true');
 const TYPES = { single: 'Einfachauswahl', multiple: 'Mehrfachauswahl', dropdown: 'Dropdown', rating: 'Bewertung 1–10', text: 'Freitext' };
 const CHOICE = ['single', 'multiple', 'dropdown'];
 
 const store = new Store(path.join(DATA_DIR, 'store.json'));
 seed(store);
+const QRCode = require('qrcode');
+const zf = require('./lib/zweiFaktor').erzeuge(store, DATA_DIR);
+// Der Administrator kann die Registrierung im Betrieb ein- und ausschalten (überschreibt ALLOW_REGISTRATION)
+const allowReg = () => (typeof store.data.settings.allowRegistration === 'boolean' ? store.data.settings.allowRegistration : REG_ENV);
 
 const loginLimiter = U.makeLimiter(10, 10 * 60 * 1000);   // je Benutzername
 const unlockLimiter = U.makeLimiter(30, 10 * 60 * 1000);  // je Umfrage (bewusst ohne IP)
@@ -76,14 +80,21 @@ app.use((req, res, next) => {
   next();
 });
 
+// Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur die 2FA-Seite erreichbar
+app.use((req, res, next) => {
+  if (!req.user || zf.aktiv(req.user) || !zf.erzwungen()) return next();
+  if (req.path.startsWith('/konto/2fa') || req.path === '/logout' || /\.(css|js|ico|png|svg)$/.test(req.path)) return next();
+  res.redirect('/konto/2fa');
+});
+
 // ---------- Seitenrahmen ----------
 function page(req, title, body, opts) {
   const o = opts || {};
   const path0 = req.path;
   const link = (href, text) => `<a href="${href}"${path0 === href ? ' aria-current="page"' : ''}>${text}</a>`;
   const nav = req.user
-    ? `${link('/', 'Start')}${link('/my', 'Meine Umfragen')}${link('/surveys/new', 'Neue Umfrage')}<span class="who">${E(req.user.username)}</span><a href="/logout">Abmelden</a>`
-    : `${link('/', 'Start')}${link('/login', 'Anmelden')}${ALLOW_REGISTRATION ? link('/register', 'Registrieren') : ''}`;
+    ? `${link('/', 'Start')}${link('/my', 'Meine Umfragen')}${link('/surveys/new', 'Neue Umfrage')}${req.user.role === 'admin' ? link('/admin', 'Verwaltung') : ''}${link('/konto/2fa', '2FA')}<span class="who">${E(req.user.username)}</span><a href="/logout">Abmelden</a>`
+    : `${link('/', 'Start')}${link('/login', 'Anmelden')}${allowReg() ? link('/register', 'Registrieren') : ''}`;
   const scripts = ['/app.js'].concat(o.scripts || []).map((s) => `<script src="${s}" defer></script>`).join('');
   return `<!doctype html>
 <html lang="de">
@@ -191,7 +202,7 @@ app.get('/', (req, res) => {
   const active = store.data.surveys.filter((s) => U.statusOf(s) === 'active').length;
   const cta = req.user
     ? '<a class="btn" href="/surveys/new">Neue Umfrage erstellen</a> <a class="btn secondary" href="/my">Meine Umfragen</a>'
-    : `${ALLOW_REGISTRATION ? '<a class="btn" href="/register">Konto erstellen</a> ' : ''}<a class="btn secondary" href="/login">Anmelden</a>`;
+    : `${allowReg() ? '<a class="btn" href="/register">Konto erstellen</a> ' : ''}<a class="btn secondary" href="/login">Anmelden</a>`;
   res.send(page(req, 'Start', `
     <div class="card hero">
       <h1>Lokales Umfragetool</h1>
@@ -212,7 +223,7 @@ app.get('/', (req, res) => {
 });
 
 app.get('/register', (req, res) => {
-  if (!ALLOW_REGISTRATION) return errorPage(req, res, 403, 'Die Registrierung ist auf diesem Server deaktiviert.', '/login');
+  if (!allowReg()) return errorPage(req, res, 403, 'Die Registrierung ist auf diesem Server deaktiviert.', '/login');
   res.send(page(req, 'Registrieren', `
     <div class="card narrow">
       <h1>Registrieren</h1>
@@ -230,7 +241,7 @@ app.get('/register', (req, res) => {
 });
 
 app.post('/register', (req, res) => {
-  if (!ALLOW_REGISTRATION) return errorPage(req, res, 403, 'Die Registrierung ist auf diesem Server deaktiviert.', '/login');
+  if (!allowReg()) return errorPage(req, res, 403, 'Die Registrierung ist auf diesem Server deaktiviert.', '/login');
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   if (username.length < 3 || username.length > 40) return errorPage(req, res, 400, 'Benutzername: 3–40 Zeichen.', '/register');
@@ -257,7 +268,7 @@ app.get('/login', (req, res) => {
         <input type="password" id="p" name="password" required autocomplete="current-password">
         <p><button class="btn" type="submit">Anmelden</button></p>
       </form>
-      ${ALLOW_REGISTRATION ? '<p class="muted">Neu hier? <a href="/register">Registrieren</a></p>' : ''}
+      ${allowReg() ? '<p class="muted">Neu hier? <a href="/register">Registrieren</a></p>' : ''}
     </div>
   `));
 });
@@ -271,7 +282,140 @@ app.post('/login', (req, res) => {
     return errorPage(req, res, 401, 'Anmeldedaten falsch.', '/login');
   }
   loginLimiter.clear(name);
+  if (zf.aktiv(user)) {
+    return req.session.regenerate((err) => {
+      if (err) return errorPage(req, res, 500, 'Sitzung konnte nicht gestartet werden.');
+      req.session.pending2fa = { userId: user.id, bis: Date.now() + 5 * 60 * 1000, versuche: 0 };
+      req.session.save(() => res.redirect('/login/2fa'));
+    });
+  }
   startSession(req, res, user, '/my');
+});
+
+function loginSchritt2(req, fehler) {
+  return page(req, 'Zweiter Faktor', `
+    <div class="card narrow">
+      <h1>Zweiter Faktor</h1>
+      ${fehler ? `<p class="notice err" role="alert">${E(fehler)}</p>` : ''}
+      <form method="post" action="/login/2fa">
+        <label for="c">Code aus der Authenticator-App (oder Wiederherstellungscode)</label>
+        <input type="text" id="c" name="code" required autofocus autocomplete="one-time-code" inputmode="numeric">
+        <p><button class="btn" type="submit">Anmelden</button></p>
+      </form>
+    </div>`);
+}
+
+app.get('/login/2fa', (req, res) => {
+  const p = req.session.pending2fa;
+  if (!p || p.bis < Date.now()) return res.redirect('/login');
+  res.send(loginSchritt2(req));
+});
+
+app.post('/login/2fa', (req, res) => {
+  const p = req.session.pending2fa;
+  if (!p || p.bis < Date.now() || p.versuche >= 5) return req.session.regenerate(() => res.redirect('/login'));
+  const user = store.data.users.find((u) => u.id === p.userId);
+  if (loginLimiter.blocked(user ? user.username.toLowerCase() : '?')) return errorPage(req, res, 429, 'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.', '/login');
+  if (!user || !zf.pruefe(user, req.body.code)) {
+    p.versuche += 1;
+    if (user) loginLimiter.fail(user.username.toLowerCase());
+    return req.session.save(() => res.status(401).send(loginSchritt2(req, 'Der Code stimmt nicht.')));
+  }
+  startSession(req, res, user, '/my');
+});
+
+// ---------- Konto: 2FA ----------
+async function tfaSeite(req, res, extra) {
+  const x = extra || {};
+  const an = zf.aktiv(req.user);
+  let setup = '';
+  if (!an && req.session.totpSetup) {
+    const qr = await QRCode.toDataURL(zf.totp.otpauthUri(req.session.totpSetup, req.user.username, 'Umfragetool'), { margin: 1, width: 220 });
+    setup = `<p>1. Authenticator-App öffnen (z. B. Aegis, Google oder Microsoft Authenticator) und scannen:</p>
+      <p><img src="${qr}" alt="QR-Code für die Authenticator-App" width="220" height="220"></p>
+      <p>Oder den Schlüssel eintragen: <code>${E(req.session.totpSetup)}</code></p>
+      <form method="post" action="/konto/2fa/aktivieren"><label for="c">2. Den 6-stelligen Code aus der App eingeben</label>
+      <input type="text" id="c" name="code" required autofocus autocomplete="one-time-code" inputmode="numeric"><p><button class="btn" type="submit">Bestätigen und aktivieren</button></p></form>`;
+  }
+  const pflicht = zf.erzwungen() && !an ? '<p class="notice err" role="alert">Der Administrator verlangt 2FA. Bitte jetzt einrichten.</p>' : '';
+  const body = x.codes
+    ? `<p class="notice ok">2FA ist aktiv.</p><p><strong>Wiederherstellungscodes</strong>: Jeder Code gilt einmal. Jetzt notieren, sie werden nicht noch einmal angezeigt.</p><pre>${E(x.codes.join('\n'))}</pre>`
+    : an
+      ? `<p>2FA ist <strong>aktiv</strong>. Nach dem Passwort wird ein Code verlangt.</p>${zf.erzwungen() ? '' : `<form method="post" action="/konto/2fa/ausschalten"><h2>Ausschalten</h2>
+        <label for="pw">Passwort</label><input type="password" id="pw" name="password" required autocomplete="current-password">
+        <label for="oc">Code (oder Wiederherstellungscode)</label><input type="text" id="oc" name="code" required autocomplete="one-time-code">
+        <p><button class="btn secondary" type="submit">2FA ausschalten</button></p></form>`}`
+      : setup || '<p>2FA schützt das Konto zusätzlich zum Passwort. Dafür wird eine Authenticator-App benötigt.</p><form method="post" action="/konto/2fa/start"><button class="btn" type="submit">2FA einrichten</button></form>';
+  res.send(page(req, 'Zwei-Faktor-Anmeldung', `<div class="card narrow"><h1>Zwei-Faktor-Anmeldung (2FA)</h1>${pflicht}${x.fehler ? `<p class="notice err" role="alert">${E(x.fehler)}</p>` : ''}${body}</div>`));
+}
+
+app.get('/konto/2fa', requireLogin, (req, res, next) => tfaSeite(req, res).catch(next));
+app.post('/konto/2fa/start', requireLogin, (req, res) => {
+  if (!zf.aktiv(req.user)) req.session.totpSetup = zf.totp.neuesGeheimnis();
+  req.session.save(() => res.redirect('/konto/2fa'));
+});
+app.post('/konto/2fa/aktivieren', requireLogin, (req, res, next) => {
+  const g = req.session.totpSetup;
+  if (!g || zf.aktiv(req.user)) return res.redirect('/konto/2fa');
+  const codes = zf.aktiviere(req.user, g, req.body.code);
+  if (!codes) return tfaSeite(req, res, { fehler: 'Der Code stimmt nicht. Bitte den aktuellen Code aus der App eingeben.' }).catch(next);
+  delete req.session.totpSetup;
+  tfaSeite(req, res, { codes }).catch(next);
+});
+app.post('/konto/2fa/ausschalten', requireLogin, (req, res, next) => {
+  if (!zf.aktiv(req.user) || zf.erzwungen()) return res.redirect('/konto/2fa');
+  if (!bcrypt.compareSync(String(req.body.password || ''), req.user.passwordHash) || !zf.pruefe(req.user, req.body.code)) {
+    return tfaSeite(req, res, { fehler: 'Passwort oder Code stimmt nicht.' }).catch(next);
+  }
+  zf.ausschalten(req.user);
+  res.redirect('/konto/2fa');
+});
+
+// ---------- Verwaltung (Administrator) ----------
+function requireAdmin(req, res, next) {
+  if (!req.user) return res.redirect('/login');
+  if (req.user.role !== 'admin') return errorPage(req, res, 403, 'Nur für Administratoren.', '/my');
+  next();
+}
+app.get('/admin', requireAdmin, (req, res) => {
+  const rows = store.data.users.map((u) => `<tr><td>${E(u.username)}</td><td>${E(u.role)}</td><td>${zf.aktiv(u) ? 'aktiv' : 'aus'}</td>
+    <td>${zf.aktiv(u) ? `<form method="post" action="/admin/benutzer/${E(u.id)}/2fa-reset"><button class="btn secondary" type="submit">2FA zurücksetzen</button></form>` : ''}</td></tr>`).join('');
+  res.send(page(req, 'Verwaltung', `<div class="card">
+    <h1>Verwaltung</h1>
+    <form method="post" action="/admin/einstellungen">
+      <label><input type="checkbox" name="allowRegistration" value="1" ${allowReg() ? 'checked' : ''}> Registrierung erlauben</label>
+      <label><input type="checkbox" name="require2fa" value="1" ${zf.erzwungen() ? 'checked' : ''}> 2FA für alle verlangen</label>
+      <p><button class="btn" type="submit">Speichern</button></p>
+    </form>
+    <h2>Benutzer</h2>
+    <table><thead><tr><th>Name</th><th>Rolle</th><th>2FA</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    <h2>Benutzer anlegen</h2>
+    <form method="post" action="/admin/benutzer">
+      <label for="nu">Benutzername</label><input type="text" id="nu" name="username" required autocomplete="off">
+      <label for="np">Passwort (mind. 8 Zeichen)</label><input type="password" id="np" name="password" required minlength="8" autocomplete="new-password">
+      <p><button class="btn" type="submit">Anlegen</button></p>
+    </form></div>`));
+});
+app.post('/admin/einstellungen', requireAdmin, (req, res) => {
+  store.data.settings.allowRegistration = req.body.allowRegistration === '1';
+  store.data.settings.require2fa = req.body.require2fa === '1';
+  store.save();
+  res.redirect('/admin');
+});
+app.post('/admin/benutzer', requireAdmin, (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) return errorPage(req, res, 400, 'Benutzername: 3–32 Zeichen (Buchstaben, Ziffern, . _ -).', '/admin');
+  if (password.length < 8 || password.length > 200) return errorPage(req, res, 400, 'Passwort: 8 bis 200 Zeichen.', '/admin');
+  if (store.data.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) return errorPage(req, res, 409, 'Der Benutzername ist schon vergeben.', '/admin');
+  store.data.users.push({ id: crypto.randomUUID(), username, passwordHash: bcrypt.hashSync(password, 10), role: 'user', createdAt: new Date().toISOString() });
+  store.save();
+  res.redirect('/admin');
+});
+app.post('/admin/benutzer/:id/2fa-reset', requireAdmin, (req, res) => {
+  const u = store.data.users.find((x) => x.id === req.params.id);
+  if (u) zf.ausschalten(u);
+  res.redirect('/admin');
 });
 
 app.get('/logout', (req, res) => {
