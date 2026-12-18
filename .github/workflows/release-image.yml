@@ -1,7 +1,7 @@
 # AppFactory - Image-Vorlage: Release-Workflow (wird im Projekt zu ".github/workflows/release-image.yml").
 # Startet NUR beim Push eines Versions-Tags vMAJOR.MINOR.PATCH, nie bei Pull Requests oder Branch-Pushes. Das Setzen des Tags ist die
 # Freigabe der Veroeffentlichung: nur geprueften Commit taggen. Platzhalter (Kleinschreibung): homelab-solutions = GitHub-Konto aus den
-# AppFactory-Einstellungen, umfragetool-2 = Projekt-Slug (= Repository-Name). Rechte laut GitHub-Dokumentation: contents lesen,
+# AppFactory-Einstellungen, anonymfrage = Projekt-Slug (= Repository-Name). Rechte laut GitHub-Dokumentation: contents lesen,
 # packages schreiben (alle nicht genannten Rechte sind dann "none"). Plattform vorerst nur linux/amd64.
 name: release-image
 
@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      IMAGE: ghcr.io/homelab-solutions/umfragetool-2
-      EXPECTED_REPO: homelab-solutions/umfragetool-2
+      IMAGE: ghcr.io/homelab-solutions/anonymfrage
+      EXPECTED_REPO: homelab-solutions/anonymfrage
     steps:
       - name: Tag und Ziel pruefen
         env:

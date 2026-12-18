@@ -1,5 +1,5 @@
-FROM mirror.gcr.io/library/node:20-alpine
-LABEL org.opencontainers.image.source="https://github.com/Homelab-Solutions/umfragetool-2"
+FROM mirror.gcr.io/library/node:26-alpine
+LABEL org.opencontainers.image.source="https://github.com/Homelab-Solutions/anonymfrage"
 WORKDIR /app
 ENV NODE_ENV=production PORT=3009 DATA_DIR=/app/data PUID=99 PGID=100
 RUN apk add --no-cache su-exec

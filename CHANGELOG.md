@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 - 2026-12-18
+- Umbenannt in Anonymfrage (Ordner, Container, Image, Unraid-Vorlage). Startseite und Titel allgemein formuliert.
+- Sicherheit: Beim Anlegen einer Umfrage werden reservierte Feldnamen (`__proto__`, `constructor`, `prototype`) nicht mehr ausgewertet (Prototype Pollution behoben); Fragen werden in einer Karte ohne Prototyp gesammelt.
+- Tests in `test/` ergänzt.
+
 ## 1.2.0 - 2026-12-18
 - Erstzugang admin/admin (oder `ADMIN_USER`/`ADMIN_PASSWORD`) mit erzwungenem Passwortwechsel bei der ersten Anmeldung; Hinweis auf der Anmeldeseite, solange der Standard gilt.
 - Neue Seite „Passwort ändern“ (Konto) und „Passwort vergessen“ mit Anleitung zur lokalen Wiederherstellung (`node lib/passwort-zuruecksetzen.js <name>`, danach Container neu starten).

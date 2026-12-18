@@ -1,6 +1,6 @@
-# Umfragetool-2
+# Anonymfrage
 
-Ein lokales, datenschutzorientiertes Umfragetool (Node.js, Express). Antworten werden anonym gespeichert; es gibt kein Tracking.
+Anonymfrage ist eine Umfrage-App mit anonymen Antworten (Node.js, Express). Antworten werden anonym gespeichert; es gibt kein Tracking.
 
 ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png)
 
@@ -87,7 +87,7 @@ A local, privacy-focused survey tool (Node.js/Express): create surveys with seve
 
 ## Container-Image und Unraid
 
-Image: `ghcr.io/homelab-solutions/umfragetool-2`, Daten unter `/app/data`, Unraid-Vorlage: `templates/umfragetool-2.xml`.
+Image: `ghcr.io/homelab-solutions/anonymfrage`, Daten unter `/app/data`, Unraid-Vorlage: `templates/anonymfrage.xml`.
 Das einmalige Passwort für `admin` steht beim ersten Start im Container-Log.
 
 ## Support

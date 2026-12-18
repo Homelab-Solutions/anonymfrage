@@ -1,4 +1,4 @@
-// Umfragetool-2: lokales, datenschutzorientiertes Umfragetool.
+// Anonymfrage: Umfragen mit anonymen Antworten.
 // Anonymitaet: Antworten werden ausschliesslich mit surveyId + Antworten (+ Tagesdatum) gespeichert.
 // Es werden KEINE IPs, User-Agents, Teilnehmerkennungen oder sonstige Teilnehmermerkmale
 // gespeichert; das Access-Log enthaelt nur Methode, Route (ohne Umfrage-Link) und Status.
@@ -10,6 +10,7 @@ const path = require('path');
 const Store = require('./lib/store');
 const { seed, standardZugangAktiv } = require('./lib/seed');
 const U = require('./lib/util');
+const { sammleFragen } = require('./lib/formfragen');
 
 const PORT = Number(process.env.PORT) || 3009;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -109,14 +110,14 @@ function page(req, title, body, opts) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>${E(title)} · Umfragetool</title>
+<title>${E(title)} · Anonymfrage</title>
 <link rel="stylesheet" href="/style.css">
 ${scripts}
 </head>
 <body${o.bodyAttrs ? ' ' + o.bodyAttrs : ''}>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <header>
-  <a class="brand" href="/">📋 Umfragetool</a>
+  <a class="brand" href="/">📋 Anonymfrage</a>
   <nav aria-label="Hauptnavigation">${nav}</nav>
 </header>
 <main id="main">
@@ -212,7 +213,7 @@ app.get('/', (req, res) => {
     : `${allowReg() ? '<a class="btn" href="/register">Konto erstellen</a> ' : ''}<a class="btn secondary" href="/login">Anmelden</a>`;
   res.send(page(req, 'Start', `
     <div class="card hero">
-      <h1>Lokales Umfragetool</h1>
+      <h1>Anonyme Umfragen</h1>
       <p class="muted">Erstelle Umfragen, teile den Link und sieh die Ergebnisse live als Balkendiagramm.
       Antworten sind anonym – sie werden weder Konten noch IP-Adressen oder Geräten zugeordnet.</p>
       <p>Derzeit <strong>${active}</strong> aktive Umfrage(n) auf diesem Server.</p>
@@ -377,7 +378,7 @@ async function tfaSeite(req, res, extra) {
   const an = zf.aktiv(req.user);
   let setup = '';
   if (!an && req.session.totpSetup) {
-    const qr = await QRCode.toDataURL(zf.totp.otpauthUri(req.session.totpSetup, req.user.username, 'Umfragetool'), { margin: 1, width: 220 });
+    const qr = await QRCode.toDataURL(zf.totp.otpauthUri(req.session.totpSetup, req.user.username, 'Anonymfrage'), { margin: 1, width: 220 });
     setup = `<p>1. Authenticator-App öffnen (z. B. Aegis, Google oder Microsoft Authenticator) und scannen:</p>
       <p><img src="${qr}" alt="QR-Code für die Authenticator-App" width="220" height="220"></p>
       <p>Oder den Schlüssel eintragen: <code>${E(req.session.totpSetup)}</code></p>
@@ -534,16 +535,7 @@ app.get('/surveys/new', requireLogin, (req, res) => {
 app.post('/surveys', requireLogin, (req, res) => {
   const body = req.body;
   // Fragen aus flachen Feldern einsammeln (Reihenfolge der Felder bleibt erhalten).
-  const qMap = {};
-  const qOrder = [];
-  for (const key of Object.keys(body)) {
-    const m = key.match(/^questions\[([\w-]{1,40})\]\[(type|text|description|required|optionsText)\]$/);
-    if (!m) continue;
-    if (!(m[1] in qMap)) { qOrder.push(m[1]); qMap[m[1]] = {}; }
-    qMap[m[1]][m[2]] = body[key];
-  }
-  const questions = qOrder.map((k) => {
-    const q = qMap[k];
+  const questions = sammleFragen(body).map((q) => {
     const labels = String(q.optionsText || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
     return {
       type: q.type, text: q.text, description: q.description || '',
@@ -855,7 +847,7 @@ app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
 
 if (require.main === module) {
   app.listen(PORT, '0.0.0.0', () => {
-    console.log('[umfragetool-2] Laeuft auf 0.0.0.0:' + PORT);
+    console.log('[anonymfrage] Laeuft auf 0.0.0.0:' + PORT);
   });
 }
 
