@@ -23,4 +23,17 @@
       else { var r = document.createRange(); r.selectNodeContents(el); var s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand('copy'); done(); } catch (e) {} }
     });
   });
+  // Passwortfelder: Auge-Symbol rechts zeigt/verbirgt die Eingabe.
+  document.querySelectorAll('input[type="password"]').forEach(function (inp) {
+    var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-auge';
+    b.setAttribute('aria-label', 'Passwort anzeigen'); b.setAttribute('aria-pressed', 'false'); b.textContent = '\uD83D\uDC41';
+    b.addEventListener('click', function () {
+      var zeigen = inp.type === 'password'; inp.type = zeigen ? 'text' : 'password';
+      b.setAttribute('aria-pressed', zeigen ? 'true' : 'false');
+      b.setAttribute('aria-label', zeigen ? 'Passwort verbergen' : 'Passwort anzeigen');
+    });
+    wrap.appendChild(b);
+  });
 })();

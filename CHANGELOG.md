@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-12-18
+- Erstzugang admin/admin (oder `ADMIN_USER`/`ADMIN_PASSWORD`) mit erzwungenem Passwortwechsel bei der ersten Anmeldung; Hinweis auf der Anmeldeseite, solange der Standard gilt.
+- Neue Seite „Passwort ändern“ (Konto) und „Passwort vergessen“ mit Anleitung zur lokalen Wiederherstellung (`node lib/passwort-zuruecksetzen.js <name>`, danach Container neu starten).
+- Passwortfelder mit Auge-Symbol (anzeigen/verbergen).
+
 ## 1.1.0 - 2026-12-18
 
 - Neu: Zwei-Faktor-Anmeldung (2FA) mit Authenticator-App (TOTP), QR-Code, einmaligen Wiederherstellungscodes und Notfall-Zurücksetzen durch den Administrator.

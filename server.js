@@ -8,7 +8,7 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const path = require('path');
 const Store = require('./lib/store');
-const { seed } = require('./lib/seed');
+const { seed, standardZugangAktiv } = require('./lib/seed');
 const U = require('./lib/util');
 
 const PORT = Number(process.env.PORT) || 3009;
@@ -80,6 +80,13 @@ app.use((req, res, next) => {
   next();
 });
 
+// Erstzugang: bis das Passwort geaendert ist, ist nur die Passwort-Seite erreichbar
+app.use((req, res, next) => {
+  if (!req.user || req.user.mustChange !== true) return next();
+  if (req.path === '/konto/passwort' || req.path === '/logout' || /\.(css|js|ico|png|svg)$/.test(req.path)) return next();
+  res.redirect('/konto/passwort');
+});
+
 // Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur die 2FA-Seite erreichbar
 app.use((req, res, next) => {
   if (!req.user || zf.aktiv(req.user) || !zf.erzwungen()) return next();
@@ -93,7 +100,7 @@ function page(req, title, body, opts) {
   const path0 = req.path;
   const link = (href, text) => `<a href="${href}"${path0 === href ? ' aria-current="page"' : ''}>${text}</a>`;
   const nav = req.user
-    ? `${link('/', 'Start')}${link('/my', 'Meine Umfragen')}${link('/surveys/new', 'Neue Umfrage')}${req.user.role === 'admin' ? link('/admin', 'Verwaltung') : ''}${link('/konto/2fa', '2FA')}<span class="who">${E(req.user.username)}</span><a href="/logout">Abmelden</a>`
+    ? `${link('/', 'Start')}${link('/my', 'Meine Umfragen')}${link('/surveys/new', 'Neue Umfrage')}${req.user.role === 'admin' ? link('/admin', 'Verwaltung') : ''}${link('/konto/passwort', 'Passwort')}${link('/konto/2fa', '2FA')}<span class="who">${E(req.user.username)}</span><a href="/logout">Abmelden</a>`
     : `${link('/', 'Start')}${link('/login', 'Anmelden')}${allowReg() ? link('/register', 'Registrieren') : ''}`;
   const scripts = ['/app.js'].concat(o.scripts || []).map((s) => `<script src="${s}" defer></script>`).join('');
   return `<!doctype html>
@@ -256,6 +263,44 @@ app.post('/register', (req, res) => {
   startSession(req, res, user, '/my');
 });
 
+
+// ---------- Passwort aendern / vergessen ----------
+app.get('/konto/passwort', (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  const pflicht = req.user.mustChange === true ? '<p class="notice err" role="alert">Bitte jetzt ein eigenes Passwort festlegen.</p>' : '';
+  const fehler = req.query.fehler ? `<p class="notice err" role="alert">${E(String(req.query.fehler).slice(0, 120))}</p>` : '';
+  res.send(page(req, 'Passwort ändern', `<div class="card narrow"><h1>Passwort ändern</h1>${pflicht}${fehler}
+    <form method="post" action="/konto/passwort">
+      <label for="alt">Aktuelles Passwort</label><input type="password" id="alt" name="alt" required autocomplete="current-password">
+      <label for="neu">Neues Passwort (mindestens 8 Zeichen)</label><input type="password" id="neu" name="neu" required minlength="8" maxlength="200" autocomplete="new-password">
+      <button class="btn" type="submit">Passwort speichern</button>
+    </form></div>`));
+});
+
+app.post('/konto/passwort', (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  const alt = String(req.body.alt || '');
+  const neu = String(req.body.neu || '');
+  const zurueck = (m) => res.redirect('/konto/passwort?fehler=' + encodeURIComponent(m));
+  if (!bcrypt.compareSync(alt, req.user.passwordHash)) return zurueck('Das aktuelle Passwort ist falsch.');
+  if (neu.length < 8 || neu.length > 200) return zurueck('Das neue Passwort braucht 8 bis 200 Zeichen.');
+  if (neu === alt || neu === 'admin') return zurueck('Bitte ein anderes Passwort wählen.');
+  req.user.passwordHash = bcrypt.hashSync(neu, 10);
+  delete req.user.mustChange;
+  store.save();
+  res.redirect('/my');
+});
+
+app.get('/passwort-vergessen', (req, res) => {
+  res.send(page(req, 'Passwort vergessen', `<div class="card narrow"><h1>Passwort vergessen</h1>
+    <p>Diese App versendet keine E-Mails. Bitte wende dich an die Administration: Sie kann dein Passwort in der Verwaltung neu setzen.</p>
+    <p>Wenn das Administrator-Konto selbst betroffen ist, hilft die lokale Wiederherstellung auf dem Server:</p>
+    <pre>docker exec -it &lt;Containername&gt; node lib/passwort-zuruecksetzen.js admin
+docker restart &lt;Containername&gt;</pre>
+    <p class="muted">Der Befehl setzt das Passwort auf <strong>admin</strong> zurück; danach muss beim nächsten Anmelden ein neues Passwort gewählt werden.</p>
+    <p><a class="btn secondary" href="/login">Zurück zur Anmeldung</a></p></div>`));
+});
+
 app.get('/login', (req, res) => {
   if (req.user) return res.redirect('/my');
   res.send(page(req, 'Anmelden', `
@@ -268,6 +313,8 @@ app.get('/login', (req, res) => {
         <input type="password" id="p" name="password" required autocomplete="current-password">
         <p><button class="btn" type="submit">Anmelden</button></p>
       </form>
+      ${standardZugangAktiv(store) ? '<p class="notice" role="note">Erster Start: Benutzername <strong>admin</strong>, Passwort <strong>admin</strong>. Das Passwort muss danach sofort geändert werden.</p>' : ''}
+      <p class="muted"><a href="/passwort-vergessen">Passwort vergessen?</a></p>
       ${allowReg() ? '<p class="muted">Neu hier? <a href="/register">Registrieren</a></p>' : ''}
     </div>
   `));
