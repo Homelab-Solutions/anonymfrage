@@ -1,99 +1,105 @@
 # Anonymfrage
 
-Anonymfrage ist eine Umfrage-App mit anonymen Antworten (Node.js, Express). Antworten werden anonym gespeichert; es gibt kein Tracking.
+Anonymfrage ist eine kleine, selbst gehostete Umfrage-App. Du legst eine Umfrage an, gibst Link und Passwort weiter und siehst die Ergebnisse live als Balkendiagramm. Antworten werden **anonym** gespeichert: ohne Konto, IP-Adresse, Gerät oder Uhrzeit, nur mit dem Tagesdatum. Kein Tracking, keine externe Datenbank.
 
 ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png)
 
-## Was das Tool tut
-- Konten: Registrierung und Anmeldung. Beim allerersten Start entsteht genau ein Admin-Konto mit zufälligem Einmal-Passwort; es steht nur dieses eine Mal im Anwendungslog.
-- Umfragen erstellen und verwalten. Ergebnisse und Verwaltung sieht nur der Ersteller einer Umfrage.
-- Teilnahme per schwer erratbarem Link und Umfrage-Passwort. Jede Umfrage bekommt ein Passwort (zufällig erzeugt oder selbst gewählt); es wird nur als Hash gespeichert.
-- Zeitfenster mit Status (noch nicht gestartet, aktiv, abgelaufen) und Pflichtfeld-Prüfung.
-- Anonymität: Antworten werden nur mit der Umfrage-ID, den Antworten und dem Tagesdatum gespeichert (keine Uhrzeit). IP-Adressen, User-Agents oder Sitzungs-IDs von Teilnehmenden werden nicht gespeichert; das Zugriffslog enthält nur Methode, Route (ohne Umfrage-Link) und Status. Nach der Passworteingabe setzt der Server ein technisch notwendiges Sitzungs-Cookie, das nicht mit der Antwort verknüpft ist.
-- Ergebnisse als Balkendiagramm mit Prozentwerten, CSV-Export, Umfrage vorzeitig beenden, Link per Klick kopieren, Dunkelmodus, Handy-Ansicht und Druckansicht.
-- Sicherheit: Anmelde- und Passwort-Fehlversuche werden begrenzt, Schutz vor fremden Formularen (CSRF), Content-Security-Policy ohne Inline-Skripte, neue Sitzungs-ID nach der Anmeldung.
+## Funktionen
 
-## Screenshots
+- Fragetypen: Einfachauswahl, Mehrfachauswahl, Dropdown, Bewertung 1–10, Freitext; Pflichtfragen
+- Zeitfenster (Start/Ende), vorzeitig beenden, löschen
+- Teilnahme per schwer erratbarem Link **und** Umfrage-Passwort (zufällig oder selbst gewählt, nur als Hash gespeichert)
+- Ergebnisse nur für den Ersteller: Balkendiagramme, Durchschnitt, Freitexte, CSV-Export, Druckansicht
+- Konten mit Erstzugang `admin`/`admin` (Wechsel erzwungen), Zwei-Faktor-Anmeldung (TOTP) mit QR-Code und Wiederherstellungscodes
+- Verwaltung: Registrierung ein/aus (Standard aus), Benutzer anlegen, Passwort zurücksetzen, Konto löschen, 2FA für alle verlangen oder einzeln zurücksetzen
+- Tägliche automatische Sicherung, Wiederherstellung per Befehl
+- Fünf Designs: Automatisch, Hell, Dunkel, Tinte, Kreide (Auswahl unten auf jeder Seite, im Browser gemerkt); Handy-tauglich
+
+## Schnellstart (Docker)
+
+```bash
+docker run -d --name anonymfrage -p 3009:3009 -v ./data:/app/data ghcr.io/homelab-solutions/anonymfrage:latest
+```
+
+Dann `http://<server>:3009` öffnen und mit **admin / admin** anmelden. Das Passwort muss sofort geändert werden. Danach unter **2FA** die Zwei-Faktor-Anmeldung einrichten (empfohlen).
+
+Mit Compose: `docker compose up -d` im Projektordner (baut das Image aus dem `Dockerfile`).
+
+## Einstellungen (Umgebungsvariablen)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `3009` | Port der Weboberfläche |
+| `DATA_DIR` | `/app/data` | Datenordner |
+| `ALLOW_REGISTRATION` | `false` | Selbstregistrierung beim ersten Start; danach schaltet der Admin sie unter **Verwaltung** um |
+| `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / `admin` | Erstzugang beim allerersten Start (Wechsel wird erzwungen) |
+| `SESSION_SECRET` | leer | Optional. Leer = die App erzeugt ein Geheimnis und speichert es unter `data/.session-secret` |
+| `TRUST_PROXY` | lokale Netze | Welche Proxys `X-Forwarded-*` setzen dürfen (für `https`-Links und sichere Cookies). `false` = keinem |
+| `PUID` / `PGID` | `99` / `100` | Benutzer und Gruppe, unter denen die App läuft und denen der Datenordner gehört |
+
+In der Oberfläche (Admin → **Verwaltung**): Registrierung, 2FA-Pflicht, Benutzer, Sicherung.
+
+## Betrieb als Container
+
+- **Daten:** alles liegt im Datenordner (`/app/data`): `store.json` (Konten, Umfragen, Antworten), `.totp-key` (Schlüssel für 2FA), `.session-secret`, `sitzungen/`, `sicherungen/`. Den Ordner als Volume einbinden.
+- **Update:** neues Image ziehen und Container neu anlegen (`docker compose pull && docker compose up -d` bzw. bei Unraid „Update“). Daten und Anmeldungen bleiben erhalten.
+- **Sicherung:** täglich automatisch nach `data/sicherungen/` (die letzten 14 bleiben), zusätzlich per Knopf in der Verwaltung oder per Befehl:
+  ```bash
+  docker exec anonymfrage node lib/sicherung.js erstellen
+  docker exec anonymfrage node lib/sicherung.js liste
+  ```
+  Für eine Sicherung außerhalb des Servers den ganzen Datenordner kopieren.
+- **Wiederherstellen:**
+  ```bash
+  docker exec anonymfrage node lib/sicherung.js wiederherstellen sicherung-JJJJMMTT-HHMMSS.json
+  docker restart anonymfrage
+  ```
+  Der Stand vor dem Zurückspielen bleibt als eigene Sicherung erhalten. Ist `store.json` beschädigt, startet die App bewusst nicht (statt leer neu anzufangen); dann wie oben zurückspielen.
+- **Passwort vergessen:** Benutzer wenden sich an den Admin (Verwaltung → „Passwort zurücksetzen“). Für das Admin-Konto selbst:
+  ```bash
+  docker exec anonymfrage node lib/passwort-zuruecksetzen.js admin
+  docker restart anonymfrage
+  ```
+  Sofort neu starten (bis dahin speichert die App nichts mehr). Danach mit `admin`/`admin` anmelden und ein neues Passwort wählen. Verlorene 2FA eines Kontos setzt der Admin in der Verwaltung zurück.
+- **Hinter einem Reverse-Proxy:** funktioniert ohne Einstellung, wenn der Proxy im lokalen Netz läuft. Die App sendet keine E-Mails.
+- **Unraid:** Vorlage `templates/anonymfrage.xml`, Image `ghcr.io/homelab-solutions/anonymfrage`.
+
+## Datenschutz
+
+Gespeichert wird je Antwort nur: Umfrage, Antworten, Tagesdatum. Das Zugriffslog enthält nur Methode, Pfad (ohne Umfrage-Link) und Status. Teilnehmende bekommen nach der Passworteingabe ein technisch notwendiges Sitzungs-Cookie, das nicht mit der Antwort verknüpft ist. Für die Begrenzung von Anmelde- und Registrierungsversuchen wird die Adresse kurz im Arbeitsspeicher gezählt (nie gespeichert, nie bei der Teilnahme). Mehrfachteilnahmen werden bewusst nicht verhindert.
+
+## Bilder
 
 | Ansicht | Beschreibung |
 |---|---|
-| ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png) | Übersicht eigener Umfragen mit Status (aktiv, noch nicht gestartet, abgelaufen), Laufzeit und Anzahl Antworten. |
-| ![Umfrage erstellen](docs/screenshots/02-umfrage-erstellen.png) | Umfrage anlegen: Fragen hinzufügen, verschieben und als Pflichtfeld markieren (Einfachauswahl, Mehrfachauswahl, Dropdown, Bewertung 1–10, Freitext). |
-| ![Teilnahme](docs/screenshots/03-teilnahme.png) | Teilnahme nach Eingabe des Umfrage-Passworts, mit Mehrfachauswahl, Dropdown und Bewertungsskala. |
-| ![Ergebnisse](docs/screenshots/04-ergebnisse.png) | Ergebnisse als Balkendiagramme mit Anzahl und Prozent, CSV-Export und Druckansicht; nur für den Ersteller sichtbar. |
-| ![Verwalten](docs/screenshots/05-verwalten.png) | Verwaltung einer Umfrage: Teilnahme-Link kopieren, Umfrage vorzeitig beenden oder löschen, Fragen im Überblick. |
-| ![Dunkelmodus](docs/screenshots/06-dunkelmodus.png) | Ergebnisse einer abgelaufenen Umfrage im Dunkelmodus (folgt der Systemeinstellung). |
+| ![Anmeldung](docs/screenshots/00-anmeldung.png) | Anmeldung (Passwortfeld mit Auge-Symbol, „Passwort vergessen“) |
+| ![Meine Umfragen](docs/screenshots/01-meine-umfragen.png) | Eigene Umfragen mit Status, Laufzeit und Antworten |
+| ![Umfrage erstellen](docs/screenshots/02-umfrage-erstellen.png) | Neue Umfrage mit Zeitfenster, Passwort und Fragen |
+| ![Teilnahme](docs/screenshots/03-teilnahme.png) | Teilnahme mit Fortschrittsanzeige |
+| ![Ergebnisse](docs/screenshots/04-ergebnisse.png) | Ergebnisse als Balkendiagramm |
+| ![Verwalten](docs/screenshots/05-verwalten.png) | Umfrage verwalten: Link, beenden, löschen |
+| ![Dunkel](docs/screenshots/06-dunkel.png) | Design „Dunkel“ |
+| ![Verwaltung](docs/screenshots/07-verwaltung.png) | Verwaltung für Admins: Registrierung, 2FA-Pflicht, Benutzer, Sicherung |
+| ![2FA](docs/screenshots/08-zwei-faktor.png) | Zwei-Faktor-Anmeldung |
+| ![Tinte](docs/screenshots/09-design-tinte.png) | Design „Tinte“ |
+| ![Kreide](docs/screenshots/10-design-kreide.png) | Design „Kreide“ |
+| ![Telefon](docs/screenshots/11-telefon-teilnahme.png) | Teilnahme auf dem Telefon |
+| ![Telefon](docs/screenshots/12-telefon-umfragen.png) | Umfragen auf dem Telefon |
 
-Die Screenshots zeigen eine eigens angelegte Demo-Instanz mit erfundenen Beispieldaten (Konto, Umfragen und Antworten); die Adresse `umfrage.example` ist ein Platzhalter.
+Alle Bilder stammen aus einer Test-Instanz mit erfundenen Beispieldaten.
 
-## Bedienung
+## Entwicklung
 
-1. Konto erstellen (**Registrieren**) und anmelden.
-2. **Neue Umfrage**: Titel, Zeitfenster und Fragen festlegen. Das Umfrage-Passwort wird automatisch erzeugt oder selbst gewählt.
-3. Nach dem Erstellen werden der teilbare Link und das Passwort **einmalig** angezeigt. Beides notieren und weitergeben.
-4. Teilnehmende öffnen den Link, geben das Passwort ein und senden ihre Antworten ab.
-5. Unter **Meine Umfragen → Ergebnisse** siehst du die Auswertung (Aktualisierung alle 10 Sekunden). **Verwalten** zeigt die Details, dort kannst du die Umfrage auch löschen.
-
-## Erster Start und Zugang
-
-Beim allerersten Start entsteht ein Admin-Konto mit zufälligem Einmal-Passwort, das nur dieses eine Mal im Anwendungslog steht (`docker compose logs`). Ändere das Passwort oder lege eigene Konten an.
-
-## Daten und Backup
-
-Alle Daten liegen in `data/store.json` (im Container `/app/data`). Sichere diese Datei bzw. das Volume `./data`.
-
-## Update und Fehlersuche
-
-- Update: neuen Stand einspielen, dann `docker compose up -d --build`.
-- Anmeldungen nach Neustart ungültig: `SESSION_SECRET` in der `.env` setzen (sonst wird bei jedem Start ein neues erzeugt).
-- Seite nicht erreichbar: `docker compose ps` prüfen und den Port 3009 freihalten.
-
-## Starten
 ```bash
 npm install
-npm start
-```
-Das Tool lauscht standardmäßig auf Port 3009 (`PORT` ändert das). Die Daten liegen in `data/store.json` und werden beim ersten Start angelegt. Dieser Ordner gehört nicht ins Repository.
-
-## Konfiguration (Umgebungsvariablen)
-| Variable | Bedeutung |
-|---|---|
-| `PORT` | Port des Servers (Standard 3009) |
-| `ALLOW_REGISTRATION` | `false` schaltet die Selbstregistrierung ab (Standard `true`) |
-| `DATA_DIR` | Ordner der Datendatei (Standard `./data`) |
-| `SESSION_SECRET` | Geheimnis für Sitzungen. Ohne Wert wird bei jedem Start ein zufälliges verwendet, dann sind Anmeldungen nach einem Neustart ungültig. Nie ins Repository schreiben. |
-
-## Tests
-```bash
+npm start        # http://localhost:3009
 npm test
 ```
 
-## Container
-Ein `Dockerfile` liegt bei (Port 3009, mit Healthcheck auf `/healthz`). Die Daten liegen im Container unter `/app/data`; für Persistenz muss dieser Pfad als Volume eingebunden werden.
+## Lizenz und Kontakt
 
-## Download
-
-Über **Code → Download ZIP** oder unter **Releases** auf GitHub.
-
-## Lizenz
-
-MIT-Lizenz, siehe die Datei `LICENSE` im Projekt.
+MIT-Lizenz, siehe `LICENSE`. Kontakt: info@mildenberger.ms
 
 ---
 
-## English summary
-
-A local, privacy-focused survey tool (Node.js/Express): create surveys with several question types, share them via a password-protected link and see live bar-chart results. Answers are stored anonymously. Start with `docker compose up -d` (port 3009).
-
-## Container-Image und Unraid
-
-Image: `ghcr.io/homelab-solutions/anonymfrage`, Daten unter `/app/data`, Unraid-Vorlage: `templates/anonymfrage.xml`.
-Das einmalige Passwort für `admin` steht beim ersten Start im Container-Log.
-
-## Support
-
-E-Mail: info@mildenberger.ms
-
-## Zwei-Faktor-Anmeldung (2FA)
-
-Jedes Konto kann 2FA mit einer Authenticator-App (TOTP, z. B. Aegis, Google oder Microsoft Authenticator) einschalten: in den Einstellungen bzw. im Konto „2FA einrichten“, QR-Code scannen, Code bestätigen. Dabei werden einmalig acht Wiederherstellungscodes angezeigt (jeder gilt einmal, bitte notieren). Verliert jemand Telefon und Wiederherstellungscodes, setzt der Administrator 2FA unter „Verwaltung“ zurück. Dort lassen sich auch die Registrierung ein- und ausschalten und Benutzer von Hand anlegen.
+**English:** Self-hosted survey app with anonymous answers (Node.js/Express, no database). Create a survey, share link and password, see live bar charts. First login `admin`/`admin` (change enforced), 2FA, daily backups, five themes. `docker run -p 3009:3009 -v ./data:/app/data ghcr.io/homelab-solutions/anonymfrage`.

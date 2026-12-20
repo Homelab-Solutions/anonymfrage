@@ -49,7 +49,7 @@
       box.appendChild(field('Antwortoptionen (eine pro Zeile, mindestens 2) *', ta));
     }
     if (type === 'rating') box.appendChild(el('p', { 'class': 'muted' }, 'Skala 1 (schlecht) bis 10 (sehr gut).'));
-    var req = el('label', { style: 'font-weight:400;display:flex;gap:.5rem;align-items:center' });
+    var req = el('label', { 'class': 'inline' });
     req.appendChild(el('input', { type: 'checkbox', name: 'questions[' + qid + '][required]' }));
     req.appendChild(document.createTextNode('Pflichtfeld'));
     box.appendChild(req);

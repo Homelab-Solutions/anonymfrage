@@ -8,15 +8,15 @@
   <Privileged>false</Privileged>
   <Support>https://github.com/Homelab-Solutions/anonymfrage/issues</Support>
   <Project>https://github.com/Homelab-Solutions/anonymfrage</Project>
-  <Overview>Anonymfrage: Umfragen mit anonymen Antworten erstellen und auswerten, kein Tracking, alle Daten auf dem eigenen Server.</Overview>
+  <Overview>Anonymfrage: Umfragen mit anonymen Antworten erstellen, per Link und Passwort teilen und live als Balkendiagramm auswerten. Kein Tracking, keine Datenbank nötig, alle Daten auf dem eigenen Server. Erster Start: admin/admin (Wechsel erzwungen), 2FA, tägliche Sicherung.</Overview>
   <Category>Productivity: Tools:Utilities</Category>
   <Icon>https://raw.githubusercontent.com/homelab-solutions/anonymfrage/main/anonymfrage-icon.png</Icon>
   <WebUI>http://[IP]:[PORT:3009]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/homelab-solutions/anonymfrage/main/templates/anonymfrage.xml</TemplateURL>
   <Config Name="WebUI-Port" Target="3009" Default="3009" Mode="tcp" Description="Port der Weboberfläche" Type="Port" Display="always" Required="true" Mask="false">3009</Config>
   <Config Name="Daten" Target="/app/data" Default="/mnt/user/appdata/anonymfrage" Mode="rw" Description="Persistente Daten" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/anonymfrage</Config>
-  <Config Name="SESSION_SECRET" Target="SESSION_SECRET" Default="" Mode="" Description="langer Zufallswert; leer = Anmeldungen enden bei jedem Neustart" Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="ALLOW_REGISTRATION" Target="ALLOW_REGISTRATION" Default="true" Mode="" Description="Selbstregistrierung erlauben (false schaltet sie ab)" Type="Variable" Display="always" Required="false" Mask="false">true</Config>
+  <Config Name="SESSION_SECRET" Target="SESSION_SECRET" Default="" Mode="" Description="optional: langer Zufallswert; leer = die App erzeugt einen und speichert ihn im Datenordner" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="ALLOW_REGISTRATION" Target="ALLOW_REGISTRATION" Default="false" Mode="" Description="Selbstregistrierung beim ersten Start erlauben (true/false); im Betrieb schaltet der Admin sie unter Verwaltung um" Type="Variable" Display="always" Required="false" Mask="false">false</Config>
   <Config Name="PUID" Target="PUID" Default="99" Mode="" Description="Benutzer-ID der App und der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">99</Config>
   <Config Name="PGID" Target="PGID" Default="100" Mode="" Description="Gruppen-ID der Daten" Type="Variable" Display="advanced" Required="false" Mask="false">100</Config>
 </Container>
