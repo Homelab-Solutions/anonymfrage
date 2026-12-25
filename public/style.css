@@ -141,3 +141,8 @@ footer p{margin:.3rem 0}
 .pw-auge{position:absolute;right:.15rem;top:50%;transform:translateY(-50%);min-width:44px;min-height:44px;background:none;border:0;cursor:pointer;font-size:1.1rem;color:var(--muted)}
 .pw-auge[aria-pressed="true"]{color:var(--accent)}
 .q>h2:first-child,.q>p:first-child{margin-top:0}
+
+.notice.warn{background:var(--warn-soft);color:var(--warn)}
+.woerter{columns:3;column-gap:1.5rem;padding-left:1.6rem;font-size:1.1rem;line-height:1.9}
+@media (max-width:720px){.woerter{columns:2}}
+@media print{header,footer,nav,.row,[data-print],[data-copy],form{display:none!important}.woerter{columns:3}}

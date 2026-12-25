@@ -14,6 +14,9 @@ const U = require('./lib/util');
 const { sammleFragen } = require('./lib/formfragen');
 const { sitzungsGeheimnis } = require('./lib/geheimnis');
 const sicherung = require('./lib/sicherung');
+const ev = require('./lib/export-verschluesselung');
+const exportstd = require('./lib/exportstandard');
+const audit = require('./lib/audit');
 const VERSION = require('./package.json').version;
 
 const PORT = Number(process.env.PORT) || 3009;
@@ -24,10 +27,12 @@ const SITZUNG_MS = 1000 * 60 * 60 * 8;
 const TYPES = { single: 'Einfachauswahl', multiple: 'Mehrfachauswahl', dropdown: 'Dropdown', rating: 'Bewertung 1–10', text: 'Freitext' };
 const CHOICE = ['single', 'multiple', 'dropdown'];
 
-const store = new Store(path.join(DATA_DIR, 'store.json'));
+// Daten liegen verschlüsselt auf der Platte (AES-256-GCM, Schlüssel aus DATA_KEY oder data/.data-key, nie in der Datei selbst).
+const store = new Store(path.join(DATA_DIR, 'store.json'), { key: ev.datenschluessel(DATA_DIR) });
 // Nach einer Wiederherstellung von aussen: beenden, damit der Container mit den zurückgespielten Daten neu startet
 if (require.main === module) store.beiFremdAenderung = (err) => { console.error(err.message); setTimeout(() => process.exit(1), 200); };
 seed(store);
+if (store.klartextGeladen) store.save(); // Altbestand im Klartext → verschlüsselt speichern
 const QRCode = require('qrcode');
 const zf = require('./lib/zweiFaktor').erzeuge(store, DATA_DIR);
 // Der Administrator kann die Registrierung im Betrieb ein- und ausschalten (überschreibt ALLOW_REGISTRATION)
@@ -155,6 +160,7 @@ ${scripts}
   <nav aria-label="Hauptnavigation">${nav}</nav>
 </header>
 <main id="main">
+${req.user && !zf.aktiv(req.user) && !/^\/konto\/2fa/.test(path0) ? `<div class="card"><p class="notice warn" role="status"><strong>Zwei-Faktor-Anmeldung ist noch nicht eingerichtet.</strong> Ohne sie genügt ein gestohlenes oder erratenes Passwort, um auf deine Umfragen und Ergebnisse zuzugreifen. Die Verantwortung für den Schutz der Daten liegt bei dir als Betreiber bzw. Nutzer. <a href="/konto/2fa">Jetzt einrichten</a></p></div>` : ''}
 ${body}
 </main>
 <footer>
@@ -524,7 +530,8 @@ app.get('/admin', requireAdmin, (req, res) => {
     <div class="card"><h2>Sicherung</h2>
     <p class="muted">Täglich entsteht automatisch eine Sicherung unter <code>data/sicherungen/</code> (die letzten 14 bleiben). Zurückspielen auf dem Server: <code>docker exec &lt;Container&gt; node lib/sicherung.js wiederherstellen &lt;Datei&gt;</code>, danach den Container neu starten.</p>
     <p>Vorhanden: <strong>${sich.length}</strong>${sich.length ? ` · neueste: <code>${E(sich[sich.length - 1])}</code>` : ''}</p>
-    <form method="post" action="/admin/sicherung"><button class="btn secondary" type="submit">Jetzt sichern</button></form></div>`));
+    <form method="post" action="/admin/sicherung"><button class="btn secondary" type="submit">Jetzt sichern</button></form></div>
+    ${exportKarte(req)}`));
 });
 app.post('/admin/einstellungen', requireAdmin, (req, res) => {
   store.data.settings.allowRegistration = req.body.allowRegistration === '1';
@@ -577,6 +584,111 @@ app.post('/admin/benutzer/:id/loeschen', requireAdmin, (req, res) => {
 app.post('/admin/sicherung', requireAdmin, (req, res) => {
   try { sicherung.erstelle(DATA_DIR, { behalten: 14 }); } catch (e) { return errorPage(req, res, 500, 'Sicherung fehlgeschlagen.', '/admin'); }
   res.redirect('/admin');
+});
+
+
+// ---------- Export, Schlüssel, Wiederherstellung (Standard AppFactory 3.19) ----------
+const exportLimiter = U.makeLimiter(8, 10 * 60 * 1000); // je Administrator
+function exportKarte(req) {
+  const ds = store.data.settings.exportSchluessel;
+  const tfa = zf.aktiv(req.user);
+  const codeFeld = tfa ? '<label for="exc">2FA-Code (oder Wiederherstellungscode)</label><input type="text" id="exc" name="code" inputmode="numeric" autocomplete="one-time-code" required>' : '';
+  if (!ds) {
+    return `<div class="card"><h2>Export und Schlüssel</h2>
+      <p class="notice err" role="status"><strong>Noch nicht eingerichtet.</strong> Ohne Schlüssel gibt es keinen verschlüsselten Export, und die Sicherungen enthalten die Schlüsseldateien unversiegelt.</p>
+      <p>Beim Einrichten erhältst du einen <strong>Entschlüsselungsschlüssel</strong> (Passwort für den Export) und <strong>12 Wiederherstellungs-Wörter</strong>. Beides wird nur einmal angezeigt; bitte ausdrucken und sicher aufbewahren.</p>
+      <form method="post" action="/admin/export/start"><button class="btn" type="submit">Schlüssel einrichten</button></form></div>`;
+  }
+  return `<div class="card"><h2>Export und Schlüssel</h2>
+    <p class="muted">Eingerichtet am ${E(String(store.data.settings.exportEingerichtet || '').slice(0, 10))}. Sicherungen werden versiegelt und lassen sich nur mit den 12 Wörtern zurückspielen, wenn die Schlüsseldateien auf dem Server fehlen.</p>
+    <h3>Alles exportieren (ZIP, AES-256)</h3>
+    <p class="muted">Alle Konten, Umfragen und Antworten, strukturiert (CSV und JSON), ohne Sperren. Das Passwort der ZIP-Datei ist dein Entschlüsselungsschlüssel.</p>
+    <form method="post" action="/admin/export/download">
+      <label for="exs">Entschlüsselungsschlüssel</label><input type="password" id="exs" name="schluessel" required autocomplete="off" spellcheck="false">
+      ${codeFeld}
+      <p><button class="btn" type="submit">Export herunterladen</button></p>
+    </form>
+    <h3>Schlüssel vergessen?</h3>
+    <form method="post" action="/admin/export/wiederherstellen">
+      <label for="exw">Die 12 Wiederherstellungs-Wörter</label><textarea id="exw" name="woerter" rows="2" required autocomplete="off" spellcheck="false"></textarea>
+      ${codeFeld.replace('id="exc"', 'id="exc2"').replace('for="exc"', 'for="exc2"')}
+      <p class="row"><button class="btn secondary" type="submit">Schlüssel anzeigen</button>
+      <button class="btn secondary" type="submit" formaction="/admin/export/erneuern">Neuen Schlüssel setzen (alte Exporte bleiben nur mit dem alten Schlüssel lesbar)</button></p>
+    </form>
+    <p class="muted">Sind Schlüssel <em>und</em> Wörter verloren, lässt sich eine alte Exportdatei nicht mehr öffnen; aus dem laufenden System kann jederzeit ein neuer Export erzeugt werden. Der Hersteller hat keine Kopie und keine Hintertür.</p></div>`;
+}
+function schluesselSeite(req, res, titel, schluessel, woerter, bestaetigen) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(page(req, titel, `<div class="card schluesselblatt"><h1>${E(titel)}</h1>
+    <p class="notice err" role="alert"><strong>Nur jetzt sichtbar.</strong> Bitte ausdrucken oder abschreiben und getrennt vom Server aufbewahren.</p>
+    <h2>Entschlüsselungsschlüssel</h2>
+    <div class="sharebox"><code id="exk">${E(schluessel)}</code><button type="button" class="btn small secondary" data-copy="exk">Kopieren</button></div>
+    ${woerter ? `<h2>Wiederherstellungs-Wörter</h2><ol class="woerter">${woerter.map((w) => `<li>${E(w)}</li>`).join('')}</ol>
+    <p class="muted">Mit den 12 Wörtern lässt sich der Schlüssel zurückholen oder neu setzen. Eigene, selbst ausgedachte Wörter wären leichter zu erraten; deshalb erzeugt das Programm sie zufällig.</p>` : ''}
+    <p><button type="button" class="btn secondary" data-print>Drucken</button></p>
+    ${bestaetigen ? `<form method="post" action="/admin/export/bestaetigen"><h2>Abschreiben bestätigen</h2>
+      <label for="exb">Gib die 12 Wörter zur Kontrolle noch einmal ein (Reihenfolge wie oben)</label>
+      <textarea id="exb" name="woerter" rows="3" required autocomplete="off" spellcheck="false"></textarea>
+      <p><button class="btn" type="submit">Bestätigen und einrichten</button></p></form>` : '<p><a class="btn" href="/admin">Zurück zur Verwaltung</a></p>'}
+  </div>`));
+}
+function export2fa(req) { return !zf.aktiv(req.user) || zf.pruefe(req.user, req.body.code); }
+function exportGesperrt(req, res) {
+  if (exportLimiter.blocked(req.user.id)) { errorPage(req, res, 429, 'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.', '/admin'); return true; }
+  return false;
+}
+app.post('/admin/export/start', requireAdmin, (req, res) => {
+  if (store.data.settings.exportSchluessel) return errorPage(req, res, 409, 'Der Schlüssel ist bereits eingerichtet.', '/admin');
+  const e = exportstd.einrichtungVorbereiten(req.user.id);
+  schluesselSeite(req, res, 'Schlüssel einrichten', e.schluessel, e.wortfolge, true);
+});
+app.post('/admin/export/bestaetigen', requireAdmin, (req, res) => {
+  if (store.data.settings.exportSchluessel) return errorPage(req, res, 409, 'Der Schlüssel ist bereits eingerichtet.', '/admin');
+  const r = exportstd.einrichtungBestaetigen(req.user.id, req.body.woerter);
+  if (r.fehler === 'abgelaufen') return errorPage(req, res, 400, 'Die Einrichtung ist abgelaufen. Bitte neu starten.', '/admin');
+  if (r.fehler) return errorPage(req, res, 400, 'Die Wörter stimmen nicht mit der Anzeige überein. Bitte zurück zur Verwaltung und die Einrichtung neu starten (es wird ein neuer Schlüssel erzeugt).', '/admin');
+  store.data.settings.exportSchluessel = r.datensatz;
+  store.data.settings.exportEingerichtet = new Date().toISOString();
+  store.save();
+  audit.schreibe(DATA_DIR, req.user.username, 'export-schluessel-eingerichtet');
+  try { sicherung.erstelle(DATA_DIR, { behalten: 14 }); } catch (e) { console.error('[sicherung]', e.message); }
+  res.redirect('/admin');
+});
+app.post('/admin/export/download', requireAdmin, (req, res) => {
+  if (exportGesperrt(req, res)) return;
+  const ds = store.data.settings.exportSchluessel;
+  if (!ds) return errorPage(req, res, 409, 'Der Schlüssel ist noch nicht eingerichtet.', '/admin');
+  const schluessel = String(req.body.schluessel || '');
+  if (!export2fa(req) || !ev.pruefeSchluessel(ds, schluessel)) {
+    exportLimiter.fail(req.user.id);
+    audit.schreibe(DATA_DIR, req.user.username, 'export', false);
+    return errorPage(req, res, 403, 'Schlüssel oder 2FA-Code stimmt nicht.', '/admin');
+  }
+  exportLimiter.clear(req.user.id);
+  audit.schreibe(DATA_DIR, req.user.username, 'export', true);
+  const datum = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="anonymfrage-export-${datum}.zip"`);
+  res.setHeader('Cache-Control', 'no-store');
+  ev.zipSchreibe(exportstd.eintraege(store, VERSION), ev.normalisiereSchluessel(schluessel), res).catch((e) => { console.error('[export]', e.message); res.destroy(); });
+});
+app.post('/admin/export/wiederherstellen', requireAdmin, (req, res) => {
+  if (exportGesperrt(req, res)) return;
+  const k = export2fa(req) ? ev.wiederherstelle(store.data.settings.exportSchluessel, req.body.woerter) : null;
+  if (!k) { exportLimiter.fail(req.user.id); audit.schreibe(DATA_DIR, req.user.username, 'export-schluessel-zeigen', false); return errorPage(req, res, 403, 'Die Wörter oder der 2FA-Code stimmen nicht.', '/admin'); }
+  exportLimiter.clear(req.user.id);
+  audit.schreibe(DATA_DIR, req.user.username, 'export-schluessel-zeigen', true);
+  schluesselSeite(req, res, 'Dein Entschlüsselungsschlüssel', k, null, false);
+});
+app.post('/admin/export/erneuern', requireAdmin, (req, res) => {
+  if (exportGesperrt(req, res)) return;
+  const n = export2fa(req) ? ev.erneuereSchluessel(store.data.settings.exportSchluessel, req.body.woerter) : null;
+  if (!n) { exportLimiter.fail(req.user.id); audit.schreibe(DATA_DIR, req.user.username, 'export-schluessel-erneuert', false); return errorPage(req, res, 403, 'Die Wörter oder der 2FA-Code stimmen nicht.', '/admin'); }
+  exportLimiter.clear(req.user.id);
+  store.data.settings.exportSchluessel = n.datensatz;
+  store.save();
+  audit.schreibe(DATA_DIR, req.user.username, 'export-schluessel-erneuert', true);
+  schluesselSeite(req, res, 'Neuer Entschlüsselungsschlüssel', n.schluessel, null, false);
 });
 
 app.get('/logout', (req, res) => {

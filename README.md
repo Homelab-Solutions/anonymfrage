@@ -2,8 +2,7 @@
 
 Anonymfrage ist eine kleine, selbst gehostete Umfrage-App. Du legst eine Umfrage an, gibst Link und Passwort weiter und siehst die Ergebnisse live als Balkendiagramm. Antworten werden **anonym** gespeichert: ohne Konto, IP-Adresse, Gerät oder Uhrzeit, nur mit dem Tagesdatum. Kein Tracking, keine externe Datenbank.
 
-![Meine Umfragen](docs/screenshots/01-meine-umfragen.png)
-
+![Anonymfrage](docs/screenshots/titelbild-anonymfrage.png)
 ## Funktionen
 
 - Fragetypen: Einfachauswahl, Mehrfachauswahl, Dropdown, Bewertung 1–10, Freitext; Pflichtfragen
@@ -35,9 +34,17 @@ Mit Compose: `docker compose up -d` im Projektordner (baut das Image aus dem `Do
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / `admin` | Erstzugang beim allerersten Start (Wechsel wird erzwungen) |
 | `SESSION_SECRET` | leer | Optional. Leer = die App erzeugt ein Geheimnis und speichert es unter `data/.session-secret` |
 | `TRUST_PROXY` | lokale Netze | Welche Proxys `X-Forwarded-*` setzen dürfen (für `https`-Links und sichere Cookies). `false` = keinem |
+| `DATA_KEY` | leer | Optional: Datenschlüssel (64 Hex-Zeichen). Leer = die App erzeugt `data/.data-key` |
 | `PUID` / `PGID` | `99` / `100` | Benutzer und Gruppe, unter denen die App läuft und denen der Datenordner gehört |
 
 In der Oberfläche (Admin → **Verwaltung**): Registrierung, 2FA-Pflicht, Benutzer, Sicherung.
+
+## Export, Schlüssel und Verschlüsselung
+
+- **Einrichten:** Verwaltung → „Export und Schlüssel“ → „Schlüssel einrichten“. Du erhältst einen Entschlüsselungsschlüssel und 12 Wiederherstellungs-Wörter (einmal angezeigt, bitte ausdrucken). Der Hersteller hat keine Kopie und keine Hintertür.
+- **Export:** „Alles exportieren“ erzeugt eine ZIP-Datei mit AES-256 (Passwort = Schlüssel) mit allen Konten, Umfragen und Antworten als CSV und JSON plus `LIESMICH.txt`. Öffnen mit 7-Zip, WinZip, Keka oder The Unarchiver (nicht mit dem Windows-Explorer). Der Export geht immer, auch bei Problemen mit anderen Funktionen.
+- **Schlüssel verloren:** Mit den 12 Wörtern lässt er sich anzeigen oder neu setzen. Sind Schlüssel **und** Wörter verloren, ist eine alte Exportdatei nicht mehr zu öffnen; ein neuer Export aus dem laufenden System geht weiterhin.
+- **Verschlüsselung:** Der Datenspeicher liegt verschlüsselt (AES-256-GCM) auf der Platte; Schlüssel aus `DATA_KEY` (64 Hex-Zeichen) oder `data/.data-key`. Sicherungen enthalten die Schlüsseldateien nur versiegelt (Öffnen mit den 12 Wörtern). Grenze: Wer den laufenden Server übernimmt, kann lesen, was die App lesen kann.
 
 ## Betrieb als Container
 

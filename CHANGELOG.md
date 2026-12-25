@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.0 - 2026-12-25
+- Neu: **Export, Verschlüsselung, 2FA-Hinweis** (Standard der AppFactory). Verwaltung → „Export und Schlüssel“: Beim Einrichten entstehen ein Entschlüsselungsschlüssel und 12 zufällige Wiederherstellungs-Wörter (einmal angezeigt, zum Ausdrucken; die Wörter müssen zur Kontrolle abgeschrieben werden). Der Hersteller hat keine Kopie.
+- Neu: **Vollständiger Export** als ZIP mit AES-256 (Passwort = Schlüssel; öffnet mit 7-Zip, WinZip, Keka): Konten (ohne Passwort-Prüfwerte und 2FA-Geheimnisse), Umfragen, alle Antworten als CSV und JSON, `LIESMICH.txt`. Nur für Administratoren, mit 2FA-Code wenn eingerichtet, mit Begrenzung der Fehlversuche und Protokolleintrag (`data/audit.log`, ohne Geheimnisse). Funktioniert immer, ohne Sperren.
+- Neu: Schlüssel zurückholen oder neu setzen mit den 12 Wörtern.
+- Neu: Der Datenspeicher (`store.json`) liegt **verschlüsselt** auf der Platte (AES-256-GCM, Schlüssel aus `DATA_KEY` oder `data/.data-key`). Ein vorhandener Klartext-Bestand wird beim Start automatisch verschlüsselt.
+- Neu: **Versiegelte Sicherungen**: Sobald der Schlüssel eingerichtet ist, sind die Schlüsseldateien in Sicherungen nur mit den 12 Wörtern lesbar (`node lib/sicherung.js wiederherstellen <datei> --woerter "…"`).
+- Neu: Solange die 2FA nicht eingerichtet ist, zeigt jede Seite einen dauerhaften Hinweis mit Risiko und Verantwortung.
+- Grenze: Wer den laufenden Server vollständig übernimmt, kann lesen, was die App lesen kann.
+
 ## 1.3.0 - 2026-12-20
 - Sicherheit: Beschädigte `store.json` wird nicht mehr durch einen leeren Speicher ersetzt (vorher Datenverlust und neues Konto admin/admin); die App startet dann nicht und nennt den Weg zur Wiederherstellung.
 - Sicherheit: Passwortwechsel oder Zurücksetzen beendet alle anderen Sitzungen des Kontos.
