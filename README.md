@@ -17,10 +17,12 @@ Anonymfrage ist eine kleine, selbst gehostete Umfrage-App. Du legst eine Umfrage
 ## Schnellstart (Docker)
 
 ```bash
-docker run -d --name anonymfrage -p 3009:3009 -v ./data:/app/data ghcr.io/homelab-solutions/anonymfrage:latest
+docker run -d --name anonymfrage --restart unless-stopped -p 3009:3009 -v ./data:/app/data ghcr.io/homelab-solutions/anonymfrage:latest
 ```
 
 Dann `http://<server>:3009` öffnen und mit **admin / admin** anmelden. Das Passwort muss sofort geändert werden. Danach unter **2FA** die Zwei-Faktor-Anmeldung einrichten (empfohlen).
+
+Das Image läuft auf `linux/amd64` und `linux/arm64` (z. B. Raspberry Pi mit 64-Bit-System); Docker wählt automatisch das passende.
 
 Mit Compose: `docker compose up -d` im Projektordner (baut das Image aus dem `Dockerfile`).
 
@@ -61,7 +63,14 @@ In der Oberfläche (Admin → **Verwaltung**): Registrierung, 2FA-Pflicht, Benut
   docker exec anonymfrage node lib/sicherung.js wiederherstellen sicherung-JJJJMMTT-HHMMSS.json
   docker restart anonymfrage
   ```
-  Der Stand vor dem Zurückspielen bleibt als eigene Sicherung erhalten. Ist `store.json` beschädigt, startet die App bewusst nicht (statt leer neu anzufangen); dann wie oben zurückspielen.
+  Der Stand vor dem Zurückspielen bleibt als eigene Sicherung erhalten. Fehlen die Schlüsseldateien (z. B. auf einem neuen Server), gehören die 12 Wörter dazu: `… wiederherstellen <datei> --woerter "wort1 … wort12"`.
+- **App startet nicht:** Ist `store.json` beschädigt oder fehlt der Datenschlüssel, startet die App bewusst nicht (statt leer neu anzufangen). `docker exec` geht dann nicht; stattdessen den Container stoppen und mit demselben Datenordner einmalig ausführen:
+  ```bash
+  docker stop anonymfrage
+  docker run --rm -v ./data:/app/data ghcr.io/homelab-solutions/anonymfrage:latest node lib/sicherung.js wiederherstellen sicherung-JJJJMMTT-HHMMSS.json --woerter "wort1 … wort12"
+  docker start anonymfrage
+  ```
+  Bei nicht versiegelten Sicherungen entfällt `--woerter`.
 - **Passwort vergessen:** Benutzer wenden sich an den Admin (Verwaltung → „Passwort zurücksetzen“). Für das Admin-Konto selbst:
   ```bash
   docker exec anonymfrage node lib/passwort-zuruecksetzen.js admin

@@ -34,7 +34,9 @@
   // Passwortfelder: Auge-Symbol rechts zeigt/verbirgt die Eingabe.
   document.querySelectorAll('input[type="password"]').forEach(function (inp) {
     var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    var fokus = document.activeElement === inp;
     inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    if (fokus) inp.focus();
     var b = document.createElement('button'); b.type = 'button'; b.className = 'pw-auge';
     b.setAttribute('aria-label', 'Passwort anzeigen'); b.setAttribute('aria-pressed', 'false'); b.textContent = '\uD83D\uDC41';
     b.addEventListener('click', function () {

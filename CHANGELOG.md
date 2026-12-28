@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.1 - 2026-12-26
+Fehlerbehebungen; das Image gibt es jetzt für zwei Architekturen:
+- **Image für amd64 und arm64** (z. B. Raspberry Pi 4/5 mit 64-Bit-System). Docker wählt automatisch das passende.
+- **Notfall-Werkzeug repariert:** `node lib/passwort-zuruecksetzen.js` scheiterte seit 1.4.0 am verschlüsselten Datenspeicher.
+- **Druckansicht repariert:** Seit 1.4.0 fehlten im Ausdruck die Beschriftungen der Balken und alle Bewertungsfragen.
+- **Umleitungsschleife behoben:** Konten mit vorläufigem Passwort kamen nicht mehr herein, wenn 2FA für alle verlangt wird.
+- **Sicherheit:** 2FA-Codes ließen sich mit bekanntem Passwort durch wiederholtes Anmelden unbegrenzt raten; die Sperre greift jetzt über Anmeldungen hinweg.
+- **Sicherheit:** Die Prüfung der Formular-Herkunft (CSRF) war wirkungslos, weil Browser wegen `no-referrer` immer `null` sendeten. Jetzt wird die echte Herkunft geprüft; der Umfrage-Link geht weiterhin nie an fremde Seiten.
+- **Sicherheit:** Seiten mit Passwörtern und Codes werden vom Browser nicht mehr zwischengespeichert.
+- Fehlt der Datenschlüssel, wird kein neuer, nutzloser erzeugt; die App nennt den Fehler und den Weg zur Wiederherstellung.
+- Export: Mehrere Fragen mit gleichem Text (oder „Datum“) überschrieben sich in der CSV-Datei; Trennzeichen in Fragetexten verschoben Spalten. Schutz vor Formeln in Tabellenprogrammen ergänzt.
+- Sicherung: Häufige Neustarts verdrängten ältere Tagesstände; es entsteht jetzt wirklich eine je Tag. Verständliche Meldung, wenn der Schlüssel nicht passt; `DATA_KEY` hat auch beim Zurückspielen Vorrang.
+- 2FA: Wiederherstellungscodes gelten auch, wenn das 2FA-Geheimnis nicht mehr lesbar ist; ein später gesetztes `SESSION_SECRET` macht bestehende 2FA nicht mehr ungültig. Codes mit Buchstaben lassen sich am Telefon eingeben.
+- Umfrage erstellen: Ende stimmt auch über die Zeitumstellung hinweg; ein zu kurzes, wieder ausgeblendetes eigenes Passwort blockierte das Absenden ohne Meldung.
+- Der Hinweis „admin/admin“ erscheint nur noch, wenn dieser Zugang wirklich gilt.
+- Sitzungen: gleichzeitige Anfragen beschädigen die Sitzungsdatei nicht mehr, Abmelden wird nicht mehr rückgängig gemacht.
+- Zu große oder fehlerhafte Anfragen melden sich verständlich statt als interner Fehler. Der Container beendet sich bei `docker stop` sofort.
+
 ## 1.4.0 - 2026-12-25
 - Neu: **Export, Verschlüsselung, 2FA-Hinweis** (Standard der AppFactory). Verwaltung → „Export und Schlüssel“: Beim Einrichten entstehen ein Entschlüsselungsschlüssel und 12 zufällige Wiederherstellungs-Wörter (einmal angezeigt, zum Ausdrucken; die Wörter müssen zur Kontrolle abgeschrieben werden). Der Hersteller hat keine Kopie.
 - Neu: **Vollständiger Export** als ZIP mit AES-256 (Passwort = Schlüssel; öffnet mit 7-Zip, WinZip, Keka): Konten (ohne Passwort-Prüfwerte und 2FA-Geheimnisse), Umfragen, alle Antworten als CSV und JSON, `LIESMICH.txt`. Nur für Administratoren, mit 2FA-Code wenn eingerichtet, mit Begrenzung der Fehlversuche und Protokolleintrag (`data/audit.log`, ohne Geheimnisse). Funktioniert immer, ohne Sperren.

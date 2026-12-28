@@ -11,8 +11,9 @@
   var end = document.getElementById('endAt');
   if (!start.value) start.value = local(new Date());
   if (!end.value) end.value = local(new Date(Date.now() + 7 * 86400000));
-  function setTz() { document.getElementById('tz').value = String(new Date(start.value || Date.now()).getTimezoneOffset()); }
-  setTz(); start.addEventListener('change', setTz);
+  // Je Zeitpunkt ein eigener Versatz: Zwischen Start und Ende kann die Zeitumstellung liegen.
+  function versatz(feld) { var d = new Date(feld.value); return String((isNaN(d) ? new Date() : d).getTimezoneOffset()); }
+  function setTz() { document.getElementById('tz').value = versatz(start); document.getElementById('tzEnd').value = versatz(end); }
 
   function el(tag, attrs, text) {
     var e = document.createElement(tag);
@@ -76,15 +77,19 @@
   });
 
   var cp = document.getElementById('customPw');
-  document.querySelectorAll('input[name=pwMode]').forEach(function (r) {
-    r.addEventListener('change', function () {
-      var custom = form.querySelector('input[name=pwMode]:checked').value === 'custom';
-      cp.hidden = !custom;
-      cp.querySelector('input').required = custom;
-    });
-  });
+  // Ausgeblendet = abgeschaltet: Ein zu kurzes, verborgenes Passwort darf das Absenden nicht unsichtbar verhindern.
+  function setPw() {
+    var custom = form.querySelector('input[name=pwMode]:checked').value === 'custom';
+    var feld = cp.querySelector('input');
+    cp.hidden = !custom;
+    feld.required = custom;
+    feld.disabled = !custom;
+  }
+  document.querySelectorAll('input[name=pwMode]').forEach(function (r) { r.addEventListener('change', setPw); });
+  setPw();
 
   form.addEventListener('submit', function (e) {
+    setTz();
     var boxes = container.querySelectorAll('.q');
     var msg = '';
     if (!boxes.length) msg = 'Bitte mindestens eine Frage hinzufügen.';

@@ -28,7 +28,7 @@ const TYPES = { single: 'Einfachauswahl', multiple: 'Mehrfachauswahl', dropdown:
 const CHOICE = ['single', 'multiple', 'dropdown'];
 
 // Daten liegen verschlüsselt auf der Platte (AES-256-GCM, Schlüssel aus DATA_KEY oder data/.data-key, nie in der Datei selbst).
-const store = new Store(path.join(DATA_DIR, 'store.json'), { key: ev.datenschluessel(DATA_DIR) });
+const store = new Store(path.join(DATA_DIR, 'store.json'), { key: require('./lib/datenschluessel').holeOderErzeuge(DATA_DIR) });
 // Nach einer Wiederherstellung von aussen: beenden, damit der Container mit den zurückgespielten Daten neu startet
 if (require.main === module) store.beiFremdAenderung = (err) => { console.error(err.message); setTimeout(() => process.exit(1), 200); };
 seed(store);
@@ -68,7 +68,8 @@ app.use((req, res, next) => {
 // Sicherheits-Header. Kein frame-ancestors/X-Frame-Options, damit die AppFactory-Vorschau einbetten kann.
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  // same-origin statt no-referrer: Der Umfrage-Link geht nie an fremde Seiten, eigene Formulare senden aber ihre Herkunft (CSRF-Prüfung).
+  res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), interest-cohort=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy',
@@ -88,9 +89,11 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 app.use((req, res, next) => {
   if (req.method === 'POST') {
     const o = req.get('origin');
-    if (o && o !== 'null') {
+    if (o) {
       let ok = false;
-      try { ok = new URL(o).host === req.get('host'); } catch (e) { ok = false; }
+      // „null“ senden Browser z. B., wenn ein Proxy „no-referrer“ setzt; dann entscheidet Sec-Fetch-Site.
+      if (o === 'null') ok = req.get('sec-fetch-site') === 'same-origin';
+      else try { ok = new URL(o).host === req.get('host'); } catch (e) { ok = false; }
       if (!ok) return res.status(403).send('Ungültige Herkunft der Anfrage.');
     }
   }
@@ -126,7 +129,7 @@ app.use((req, res, next) => {
 
 // Verlangt der Administrator 2FA, bleibt bis zur Einrichtung nur die 2FA-Seite erreichbar
 app.use((req, res, next) => {
-  if (!req.user || zf.aktiv(req.user) || !zf.erzwungen()) return next();
+  if (!req.user || req.user.mustChange === true || zf.aktiv(req.user) || !zf.erzwungen()) return next(); // erst das Passwort, dann 2FA
   if (req.path.startsWith('/konto/2fa') || req.path === '/logout' || /\.(css|js|ico|png|svg)$/.test(req.path)) return next();
   res.redirect('/konto/2fa');
 });
@@ -281,7 +284,7 @@ app.get('/register', (req, res) => {
       <h1>Registrieren</h1>
       <form method="post" action="/register">
         <label for="u">Benutzername</label>
-        <input type="text" id="u" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" autocomplete="username">
+        <input type="text" id="u" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\\-]{3,32}" autocomplete="username">
         <p class="hp" aria-hidden="true"><label for="w">Webseite (leer lassen)</label><input type="text" id="w" name="website" tabindex="-1" autocomplete="off"></p>
         <label for="p">Passwort (mindestens 8 Zeichen)</label>
         <input type="password" id="p" name="password" required minlength="8" autocomplete="new-password">
@@ -318,7 +321,7 @@ app.get('/konto/passwort', (req, res) => {
   if (!req.user) return res.redirect('/login');
   const pflicht = req.user.mustChange === true ? '<p class="notice err" role="alert">Bitte jetzt ein eigenes Passwort festlegen.</p>' : '';
   const FEHLER = { alt: 'Das aktuelle Passwort ist falsch.', laenge: 'Das neue Passwort braucht 8 bis 200 Zeichen.', gleich: 'Bitte ein anderes Passwort wählen.' };
-  const fehler = FEHLER[req.query.fehler] ? `<p class="notice err" role="alert">${FEHLER[req.query.fehler]}</p>` : '';
+  const fehler = Object.hasOwn(FEHLER, String(req.query.fehler)) ? `<p class="notice err" role="alert">${FEHLER[req.query.fehler]}</p>` : '';
   res.send(page(req, 'Passwort ändern', `<div class="card narrow"><h1>Passwort ändern</h1>${pflicht}${fehler}
     <form method="post" action="/konto/passwort">
       <label for="alt">Aktuelles Passwort</label><input type="password" id="alt" name="alt" required autocomplete="current-password">
@@ -385,7 +388,8 @@ app.post('/login', async (req, res, next) => {
     kontoIpLimiter.fail(req.ip);
     return errorPage(req, res, 401, 'Anmeldedaten falsch.', '/login');
   }
-  loginLimiter.clear(name);
+  // Mit 2FA erst nach dem zweiten Faktor zurücksetzen, sonst ließen sich Codes durch erneutes Anmelden unbegrenzt raten.
+  if (!zf.aktiv(user)) loginLimiter.clear(name);
   if (zf.aktiv(user)) {
     return req.session.regenerate((err) => {
       if (err) return errorPage(req, res, 500, 'Sitzung konnte nicht gestartet werden.');
@@ -404,7 +408,7 @@ function loginSchritt2(req, fehler) {
       ${fehler ? `<p class="notice err" role="alert">${E(fehler)}</p>` : ''}
       <form method="post" action="/login/2fa">
         <label for="c">Code aus der Authenticator-App (oder Wiederherstellungscode)</label>
-        <input type="text" id="c" name="code" required autofocus autocomplete="one-time-code" inputmode="numeric">
+        <input type="text" id="c" name="code" required autofocus autocomplete="one-time-code" autocapitalize="characters" spellcheck="false">
         <p><button class="btn" type="submit">Anmelden</button></p>
       </form>
     </div>`);
@@ -424,14 +428,17 @@ app.post('/login/2fa', (req, res) => {
   if (!user || !zf.pruefe(user, req.body.code)) {
     p.versuche += 1;
     if (user) loginLimiter.fail(user.username.toLowerCase());
+    kontoIpLimiter.fail(req.ip);
     return req.session.save(() => res.status(401).send(loginSchritt2(req, 'Der Code stimmt nicht.')));
   }
+  loginLimiter.clear(user.username.toLowerCase());
   startSession(req, res, user, '/my');
 });
 
 // ---------- Konto: 2FA ----------
 async function tfaSeite(req, res, extra) {
   const x = extra || {};
+  res.setHeader('Cache-Control', 'no-store'); // zeigt Schlüssel oder Wiederherstellungscodes
   const an = zf.aktiv(req.user);
   let setup = '';
   if (!an && req.session.totpSetup) {
@@ -563,6 +570,7 @@ app.post('/admin/benutzer/:id/passwort', requireAdmin, async (req, res, next) =>
     u.passwordHash = await bcrypt.hash(vorlaeufig, 10);
     u.mustChange = true; // beim nächsten Anmelden eigenes Passwort wählen; bestehende Sitzungen enden
     store.save();
+    res.setHeader('Cache-Control', 'no-store');
     res.send(page(req, 'Passwort zurückgesetzt', `<div class="card narrow"><h1>Passwort zurückgesetzt</h1>
       <p>Vorläufiges Passwort für <strong>${E(u.username)}</strong> (wird nur jetzt angezeigt):</p>
       <div class="sharebox"><code id="tmpPw">${E(vorlaeufig)}</code><button type="button" class="btn small secondary" data-copy="tmpPw">Kopieren</button></div>
@@ -592,7 +600,7 @@ const exportLimiter = U.makeLimiter(8, 10 * 60 * 1000); // je Administrator
 function exportKarte(req) {
   const ds = store.data.settings.exportSchluessel;
   const tfa = zf.aktiv(req.user);
-  const codeFeld = tfa ? '<label for="exc">2FA-Code (oder Wiederherstellungscode)</label><input type="text" id="exc" name="code" inputmode="numeric" autocomplete="one-time-code" required>' : '';
+  const codeFeld = tfa ? '<label for="exc">2FA-Code (oder Wiederherstellungscode)</label><input type="text" id="exc" name="code" autocapitalize="characters" spellcheck="false" autocomplete="one-time-code" required>' : '';
   if (!ds) {
     return `<div class="card"><h2>Export und Schlüssel</h2>
       <p class="notice err" role="status"><strong>Noch nicht eingerichtet.</strong> Ohne Schlüssel gibt es keinen verschlüsselten Export, und die Sicherungen enthalten die Schlüsseldateien unversiegelt.</p>
@@ -659,7 +667,7 @@ app.post('/admin/export/download', requireAdmin, (req, res) => {
   const ds = store.data.settings.exportSchluessel;
   if (!ds) return errorPage(req, res, 409, 'Der Schlüssel ist noch nicht eingerichtet.', '/admin');
   const schluessel = String(req.body.schluessel || '');
-  if (!export2fa(req) || !ev.pruefeSchluessel(ds, schluessel)) {
+  if (!ev.pruefeSchluessel(ds, schluessel) || !export2fa(req)) { // Reihenfolge: ein Tippfehler im Schlüssel verbraucht keinen Code
     exportLimiter.fail(req.user.id);
     audit.schreibe(DATA_DIR, req.user.username, 'export', false);
     return errorPage(req, res, 403, 'Schlüssel oder 2FA-Code stimmt nicht.', '/admin');
@@ -730,7 +738,7 @@ app.get('/surveys/new', requireLogin, (req, res) => {
         <input type="text" id="title" name="title" required maxlength="200">
         <label for="description">Beschreibung (optional)</label>
         <textarea id="description" name="description" maxlength="2000"></textarea>
-        <input type="hidden" name="tz" id="tz" value="0">
+        <input type="hidden" name="tz" id="tz" value="0"><input type="hidden" name="tzEnd" id="tzEnd" value="0">
         <div class="row">
           <div class="grow"><label for="startAt">Start *</label><input type="datetime-local" id="startAt" name="startAt" required></div>
           <div class="grow"><label for="endAt">Ende *</label><input type="datetime-local" id="endAt" name="endAt" required></div>
@@ -771,7 +779,7 @@ app.post('/surveys', requireLogin, (req, res) => {
     };
   });
   const start = U.parseLocalDateTime(body.startAt, body.tz);
-  const end = U.parseLocalDateTime(body.endAt, body.tz);
+  const end = U.parseLocalDateTime(body.endAt, body.tzEnd === undefined ? body.tz : body.tzEnd);
   const v = validateSurveyPayload({
     title: body.title, description: body.description,
     startAt: start ? start.toISOString() : '', endAt: end ? end.toISOString() : '', questions
@@ -796,6 +804,7 @@ app.post('/surveys', requireLogin, (req, res) => {
   };
   store.data.surveys.push(survey);
   store.save();
+  res.setHeader('Cache-Control', 'no-store'); // zeigt das Umfrage-Passwort
   res.send(page(req, 'Umfrage erstellt', `
     <div class="card">
       <p class="notice ok" role="status">Umfrage „${E(survey.title)}“ wurde erstellt.</p>
@@ -1073,22 +1082,33 @@ app.post('/s/:slug/submit', (req, res) => {
 app.use((req, res) => errorPage(req, res, 404, 'Seite nicht gefunden.', '/'));
 
 app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+  if (res.headersSent) { console.error('[error]', err && err.message); return; }
+  // Fehlerhafte Anfragen (z. B. zu groß, kaputte Adresse) sind keine Serverfehler
+  const status = Number(err && err.status);
+  if (status >= 400 && status < 500) return errorPage(req, res, status, status === 413 ? 'Die Eingabe ist zu groß.' : 'Die Anfrage ist ungültig.', '/');
   console.error('[error]', err && err.message);
-  if (res.headersSent) return;
   errorPage(req, res, 500, 'Es ist ein interner Fehler aufgetreten.', '/');
 });
 
-// Tägliche Sicherung (die letzten 14 bleiben). Erste Sicherung kurz nach dem Start.
+// Tägliche Sicherung (die letzten 14 bleiben): stündlich prüfen, ob die neueste älter als ein Tag ist.
 function autoSicherung() {
-  try { const n = sicherung.erstelle(DATA_DIR, { behalten: 14 }); console.log('[sicherung] ' + n); } catch (e) { console.error('[sicherung] fehlgeschlagen:', e.message); }
+  try { if (!sicherung.faellig(DATA_DIR)) return; const n = sicherung.erstelle(DATA_DIR, { behalten: 14 }); console.log('[sicherung] ' + n); } catch (e) { console.error('[sicherung] fehlgeschlagen:', e.message); }
 }
 
 if (require.main === module) {
   setTimeout(autoSicherung, 60 * 1000).unref();
-  setInterval(autoSicherung, 24 * 3600 * 1000).unref();
-  app.listen(PORT, '0.0.0.0', () => {
+  setInterval(autoSicherung, 3600 * 1000).unref();
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log('[anonymfrage] ' + VERSION + ' laeuft auf 0.0.0.0:' + PORT);
   });
+  // „docker stop“ sofort und sauber beenden (als Prozess 1 würde Node das Signal sonst ignorieren)
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+      server.close(() => process.exit(0));
+      server.closeIdleConnections();
+      setTimeout(() => process.exit(0), 3000).unref();
+    });
+  }
 }
 
 module.exports = { app, store };
