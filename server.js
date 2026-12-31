@@ -17,6 +17,7 @@ const sicherung = require('./lib/sicherung');
 const ev = require('./lib/export-verschluesselung');
 const exportstd = require('./lib/exportstandard');
 const audit = require('./lib/audit');
+const { erzeugeSchutz, haerteServer } = require('./lib/schutz.cjs');
 const VERSION = require('./package.json').version;
 
 const PORT = Number(process.env.PORT) || 3009;
@@ -54,6 +55,17 @@ app.disable('x-powered-by');
 // Nur Adressen aus lokalen Netzen gelten als Proxy (für https-Erkennung der Teilen-Links und sichere Cookies).
 const TP = String(process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal').trim();
 app.set('trust proxy', /^(true|1)$/i.test(TP) ? true : /^(false|0|)$/i.test(TP) ? false : TP);
+// Schutz gegen Suchläufe, Rateversuche und Massen-Registrierung (interne Adressen nie gesperrt).
+// Adressen stehen nur im Arbeitsspeicher; ins Protokoll kommt bewusst keine (Anonymität).
+const schutz = erzeugeSchutz({
+  hinterProxy: process.env.HINTER_PROXY !== '0',
+  maxJeMinute: 1200,   // viele Teilnehmende können hinter einer Adresse sitzen (WLAN)
+  maxAbgewiesen: 20,
+  registrierungenJeStunde: () => store.data.settings.registrationMax ?? 10,
+  entsperrDatei: path.join(DATA_DIR, 'entsperren.txt'),
+  melde: async (eintraege) => { for (const e of eintraege) console.log('[schutz]', e.grund, e.bis ? 'gesperrt bis ' + e.bis : ''); }
+});
+app.use(schutz.middleware);
 app.use(compression());
 
 // Kein IP-/Header-Logging. Der geheime Umfrage-Link wird nicht protokolliert.
@@ -308,6 +320,8 @@ app.post('/register', (req, res) => {
   if (store.data.users.some((u) => u.username.toLowerCase() === username.toLowerCase())) {
     return errorPage(req, res, 409, 'Benutzername bereits vergeben.', '/register');
   }
+  const reg = schutz.registrierung(req.schutzQuelle);
+  if (!reg.ok) return errorPage(req, res, reg.status, reg.meldung, '/login');
   regLimiter.fail(req.ip);
   const user = { id: crypto.randomUUID(), username, passwordHash: bcrypt.hashSync(password, 10), role: 'user', createdAt: new Date().toISOString() };
   store.data.users.push(user);
@@ -384,6 +398,7 @@ app.post('/login', async (req, res, next) => {
   const user = store.data.users.find((u) => u.username.toLowerCase() === name);
   const ok = await bcrypt.compare(String(req.body.password || '').slice(0, 200), user ? user.passwordHash : DUMMY_HASH);
   if (!user || !ok) {
+    schutz.vermerke(req.schutzQuelle, 'abgewiesen');
     loginLimiter.fail(name);
     kontoIpLimiter.fail(req.ip);
     return errorPage(req, res, 401, 'Anmeldedaten falsch.', '/login');
@@ -427,6 +442,7 @@ app.post('/login/2fa', (req, res) => {
   if (loginLimiter.blocked(user ? user.username.toLowerCase() : '?')) return errorPage(req, res, 429, 'Zu viele Fehlversuche. Bitte in einigen Minuten erneut versuchen.', '/login');
   if (!user || !zf.pruefe(user, req.body.code)) {
     p.versuche += 1;
+    schutz.vermerke(req.schutzQuelle, 'abgewiesen');
     if (user) loginLimiter.fail(user.username.toLowerCase());
     kontoIpLimiter.fail(req.ip);
     return req.session.save(() => res.status(401).send(loginSchritt2(req, 'Der Code stimmt nicht.')));
@@ -524,6 +540,7 @@ app.get('/admin', requireAdmin, (req, res) => {
     <form method="post" action="/admin/einstellungen">
       <label class="inline"><input type="checkbox" name="allowRegistration" value="1" ${allowReg() ? 'checked' : ''}> Registrierung erlauben</label>
       <label class="inline"><input type="checkbox" name="require2fa" value="1" ${zf.erzwungen() ? 'checked' : ''}> 2FA für alle verlangen</label>
+      <label for="rm">Höchstens neue Registrierungen je Stunde (alle zusammen)</label><input type="number" id="rm" name="registrationMax" min="0" max="1000" value="${store.data.settings.registrationMax ?? 10}">
       <p><button class="btn" type="submit">Speichern</button></p>
     </form>
     <h2>Benutzer</h2>
@@ -543,6 +560,8 @@ app.get('/admin', requireAdmin, (req, res) => {
 app.post('/admin/einstellungen', requireAdmin, (req, res) => {
   store.data.settings.allowRegistration = req.body.allowRegistration === '1';
   store.data.settings.require2fa = req.body.require2fa === '1';
+  const max = String(req.body.registrationMax ?? '').trim();
+  if (/^\d{1,4}$/.test(max) && Number(max) <= 1000) store.data.settings.registrationMax = Number(max);
   store.save();
   res.redirect('/admin');
 });
@@ -980,6 +999,7 @@ app.post('/s/:slug/unlock', async (req, res, next) => {
   if (unlockLimiter.blocked(s.id)) return res.redirect('/s/' + s.slug + '?lock=1');
   if (!(await bcrypt.compare(String(req.body.password || '').slice(0, 200), s.passwordHash))) {
     unlockLimiter.fail(s.id);
+    schutz.vermerke(req.schutzQuelle, 'abgewiesen');
     return res.redirect('/s/' + s.slug + '?err=1');
   }
   // Nur eine anonyme Freigabe-Markierung in der Sitzung – keine Teilnehmerkennung,
@@ -1101,6 +1121,7 @@ if (require.main === module) {
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log('[anonymfrage] ' + VERSION + ' laeuft auf 0.0.0.0:' + PORT);
   });
+  haerteServer(server);
   // „docker stop“ sofort und sauber beenden (als Prozess 1 würde Node das Signal sonst ignorieren)
   for (const signal of ['SIGTERM', 'SIGINT']) {
     process.on(signal, () => {

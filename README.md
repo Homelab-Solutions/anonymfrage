@@ -36,10 +36,15 @@ Mit Compose: `docker compose up -d` im Projektordner (baut das Image aus dem `Do
 | `ADMIN_USER` / `ADMIN_PASSWORD` | `admin` / `admin` | Erstzugang beim allerersten Start (Wechsel wird erzwungen) |
 | `SESSION_SECRET` | leer | Optional. Leer = die App erzeugt ein Geheimnis und speichert es unter `data/.session-secret` |
 | `TRUST_PROXY` | lokale Netze | Welche Proxys `X-Forwarded-*` setzen dürfen (für `https`-Links und sichere Cookies). `false` = keinem |
+| `HINTER_PROXY` | `1` | `0` = `X-Forwarded-For` eines internen Proxys für den Angriffsschutz nicht auswerten |
 | `DATA_KEY` | leer | Optional: Datenschlüssel (64 Hex-Zeichen). Leer = die App erzeugt `data/.data-key` |
 | `PUID` / `PGID` | `99` / `100` | Benutzer und Gruppe, unter denen die App läuft und denen der Datenordner gehört |
 
 In der Oberfläche (Admin → **Verwaltung**): Registrierung, 2FA-Pflicht, Benutzer, Sicherung.
+
+## Schutz gegen Angriffe
+
+Öffentliche Adressen, die typische Angriffswege abfragen oder oft falsche Passwörter probieren, werden vorübergehend gesperrt (interne Netze nie). Adressen stehen nur im Arbeitsspeicher. Entsperren: Adresse in `data/entsperren.txt` schreiben oder Container neu starten. Die Zahl neuer Registrierungen je Stunde stellt der Admin unter **Verwaltung** ein.
 
 ## Export, Schlüssel und Verschlüsselung
 

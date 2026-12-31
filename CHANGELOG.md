@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0 - 2026-12-30
+
+- Neu: **Schutz gegen Suchläufe und Rateversuche** – typische Angriffswege und viele Fehlanmeldungen bzw. falsche Umfrage-Passwörter sperren die öffentliche Adresse vorübergehend (interne Netze nie; Adressen nur im Arbeitsspeicher, nie im Protokoll). Zeitlimits gegen langsame Verbindungen.
+- Neu: Gesamtgrenze für Registrierungen je Stunde (Standard 10), in der Verwaltung einstellbar.
+
 ## 1.4.1 - 2026-12-26
 Fehlerbehebungen; das Image gibt es jetzt für zwei Architekturen:
 - **Image für amd64 und arm64** (z. B. Raspberry Pi 4/5 mit 64-Bit-System). Docker wählt automatisch das passende.
